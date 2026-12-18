@@ -1,3 +1,10 @@
+---
+title: "rt: work-stealing runtime for stackless tasks"
+tags:
+  - coroutines
+  - architecture
+---
+
 # `coroutines.rt` — work-stealing runtime for stackless tasks
 
 `rt` is the library's own scheduler. Tasks are stackless state machines that

@@ -1,6 +1,13 @@
+---
+title: Design notes
+tags:
+  - coroutines
+  - architecture
+---
+
 # Design notes
 
-See [README](../README.md) for a short overview and [API.md](API.md) for the public surface. Key invariants:
+See [README](../README.md) for a short overview and [[API|API.md]] for the public surface. Key invariants:
 
 * `state_machine.runAll` permutes the task slice: finished tasks move to the end.
   The step count it returns equals the sum of `step` calls, which the tests check exactly.

@@ -72,6 +72,7 @@ Full reference: [docs/API.md](docs/API.md).
 
 ## Documentation
 
+- [Documentation map](docs/Home.md): every note; the repository is an Obsidian vault.
 - [Design](docs/design.md): `state_machine`, `io` and `evented`, plus invariants.
 - [`rt` runtime](docs/rt.md): the work-stealing scheduler.
 - [API](docs/API.md): public surface.
