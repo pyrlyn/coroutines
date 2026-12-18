@@ -1,3 +1,10 @@
+---
+title: API reference
+tags:
+  - coroutines
+  - reference
+---
+
 # API reference
 
 Zig 0.17.1, standard library only. Import: `const coro = @import("coroutines");`

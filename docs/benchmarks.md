@@ -1,8 +1,15 @@
+---
+title: Benchmarks
+tags:
+  - coroutines
+  - reference
+---
+
 # Benchmarks
 
 
 `zig build bench` (ReleaseFast; `-Dbench-optimize=Debug` for a Debug binary) or `bench/run.sh` (suites: `switch`, `spawn`, `procs`, `sweep`, `evented`; select with `SUITES=...`) to write one file per suite into
-[`bench/results/`](bench/results) with machine, OS, CPU, Zig version and date.
+[`bench/results/`](../bench/results) with machine, OS, CPU, Zig version and date.
 Every variant runs in a fresh process (median of 5), so RSS, page faults and context
 switches belong to that variant only. Workload: 10,000 tasks, each 4 slices of 256
 xorshift64 rounds (the state-machine task yields between slices).
@@ -113,7 +120,7 @@ so its parallel numbers are not comparable 1:1 with the 16-CPU macOS numbers.
 ## Backends by task count
 
 macOS only (Apple M3 Max, 16 CPUs), `SUITES=bytasks bench/run.sh` →
-[`bench/results/hybrid-darwin-arm64.md`](bench/results/hybrid-darwin-arm64.md). Same task as above
+[`bench/results/hybrid-darwin-arm64.md`](../bench/results/hybrid-darwin-arm64.md). Same task as above
 (~1k xorshift rounds); N = number of tasks. processes = min(N, 16) worker processes.
 CPU % = (user + sys CPU time of the variant and its children) / wall time of the same interval;
 100% = one core busy.
