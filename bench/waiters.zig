@@ -130,18 +130,40 @@ fn rss(io: Io) ?u64 {
             return null;
         return info.resident_size;
     }
-    const allocator = std.heap.page_allocator;
-    const status = Io.Dir.cwd().readFileAlloc(io, "/proc/self/status", allocator, .limited(64 * 1024)) catch return null;
-    defer allocator.free(status);
-    var lines = std.mem.splitScalar(u8, status, '\n');
-    while (lines.next()) |line| {
+    const file = Io.Dir.cwd().openFile(io, "/proc/self/status", .{}) catch return null;
+    defer file.close(io);
+    // procfs reports st_size=0 even when the stream contains a status record.
+    var buffer: [4096]u8 = undefined;
+    var stream = file.readerStreaming(io, &buffer);
+    return procStatusRss(&stream.interface);
+}
+
+fn procStatusRss(stream: *Io.Reader) ?u64 {
+    var remaining: usize = 64 * 1024;
+    while (stream.takeDelimiter('\n') catch return null) |line| {
+        if (line.len >= remaining) return null;
+        remaining -= line.len + 1;
         if (!std.mem.startsWith(u8, line, "VmRSS:")) continue;
         var values = std.mem.tokenizeAny(u8, line["VmRSS:".len..], " \t");
         const kib = std.fmt.parseInt(u64, values.next() orelse return null, 10) catch return null;
-        if (!std.mem.eql(u8, values.next() orelse return null, "kB")) return null;
-        return kib * 1024;
+        if (!std.mem.eql(u8, values.next() orelse return null, "kB") or values.next() != null) return null;
+        return std.math.mul(u64, kib, 1024) catch return null;
     }
     return null;
+}
+
+test "proc status VmRSS is streamed, anchored and converted to bytes" {
+    var reader: Io.Reader = .fixed("Name:\twaiters\nVmSize:   1234 kB\nVmRSS:\t   2048 kB\nVmData: 5678 kB\n");
+    try std.testing.expectEqual(@as(?u64, 2 * 1024 * 1024), procStatusRss(&reader));
+    reader = .fixed("RssAnon:   2048 kB\n");
+    try std.testing.expectEqual(@as(?u64, null), procStatusRss(&reader));
+}
+
+test "proc status RSS rejects malformed or overflowing values" {
+    for ([_][]const u8{ "VmRSS: 1 B", "VmRSS: 1 kB extra", "VmRSS: -1 kB", "VmRSS: 18446744073709551615 kB" }) |line| {
+        var reader: Io.Reader = .fixed(line);
+        try std.testing.expectEqual(@as(?u64, null), procStatusRss(&reader));
+    }
 }
 
 fn peakRss() ?u64 {

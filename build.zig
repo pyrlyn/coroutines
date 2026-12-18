@@ -64,6 +64,8 @@ pub fn build(b: *std.Build) void {
             .optimize = bench_optimize,
         }));
         const waiters_exe = b.addExecutable(.{ .name = "bench-waiters", .root_module = waiters_mod });
+        const waiter_metrics = b.addRunArtifact(b.addTest(.{ .root_module = waiters_mod }));
+        b.step("test-waiter-metrics", "Run the waiters memory-metric parser tests").dependOn(&waiter_metrics.step);
         const waiters = b.addRunArtifact(waiters_exe);
         const waiter_count = b.option(usize, "waiter-count", "Number of live waiters (default 10000)") orelse 10_000;
         const waiter_mode = b.option([]const u8, "waiter-mode", "wake or abort (default wake)") orelse "wake";
