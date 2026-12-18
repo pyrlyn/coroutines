@@ -1126,3 +1126,196 @@ test "monitor: work held by a worker stuck in a long poll is stolen" {
     try r.blockOn(Settle, .{});
     try testing.expect(r.monitorRescues() > 0);
 }
+
+// -------------------------------------------------------- regressions ---
+
+const BarrierCtx = struct {
+    arrived: *std.atomic.Value(u32),
+    io: std.Io,
+};
+
+fn barrierOp(ctx: BarrierCtx) bool {
+    _ = ctx.arrived.fetchAdd(1, .acq_rel);
+    var i: usize = 0;
+    while (ctx.arrived.load(.acquire) < 2 and i < 200) : (i += 1) {
+        ctx.io.sleep(.fromMilliseconds(1), .awake) catch {};
+    }
+    return ctx.arrived.load(.acquire) == 2;
+}
+
+const BarrierTask = struct {
+    pub const Output = bool;
+    ctx: BarrierCtx,
+    op: rt.Blocking(BarrierCtx, bool, barrierOp) = .{},
+    pub fn poll(self: *BarrierTask, cx: *Context) Poll(bool) {
+        return self.op.poll(cx, self.ctx);
+    }
+};
+
+const TwoBarriers = struct {
+    pub const Output = bool;
+    io: std.Io,
+    state: u8 = 0,
+    arrived: std.atomic.Value(u32) = .init(0),
+    h1: rt.JoinHandle(BarrierTask) = undefined,
+    h2: rt.JoinHandle(BarrierTask) = undefined,
+    r1: ?bool = null,
+    r2: ?bool = null,
+    pub fn poll(self: *TwoBarriers, cx: *Context) Poll(bool) {
+        const r = cx.runtime();
+        if (self.state == 0) {
+            self.h1 = r.spawn(BarrierTask, .{ .ctx = .{ .arrived = &self.arrived, .io = self.io } }) catch @panic("oom");
+            self.h2 = r.spawn(BarrierTask, .{ .ctx = .{ .arrived = &self.arrived, .io = self.io } }) catch @panic("oom");
+            self.state = 1;
+        }
+        if (self.r1 == null) switch (self.h1.poll(cx)) {
+            .ready => |v| self.r1 = v catch false,
+            .pending => {},
+        };
+        if (self.r2 == null) switch (self.h2.poll(cx)) {
+            .ready => |v| self.r2 = v catch false,
+            .pending => {},
+        };
+        if (self.r1 != null and self.r2 != null) return .{ .ready = self.r1.? and self.r2.? };
+        return .pending;
+    }
+};
+
+test "blocking pool: concurrent ops wake all idle pool threads" {
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 2 });
+    defer r.deinit();
+    for (0..20) |_| {
+        try testing.expect(try r.blockOn(TwoBarriers, .{ .io = testing.io }));
+    }
+}
+
+test "reactor: half-closed socket does not spin on writable" {
+    if (!rt.reactor_available) return error.SkipZigTest;
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 1 });
+    defer r.deinit();
+
+    var fds: [2]std.posix.fd_t = undefined;
+    const rc = std.posix.system.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &fds);
+    try testing.expectEqual(std.posix.E.SUCCESS, std.posix.errno(rc));
+    defer closeFd(fds[0]);
+    defer closeFd(fds[1]);
+
+    var src: rt.IoSource = .{};
+    try src.register(&r, fds[0]);
+    defer src.deregister();
+
+    const sh = std.posix.system.shutdown(fds[1], std.posix.SHUT.WR);
+    try testing.expectEqual(std.posix.E.SUCCESS, std.posix.errno(sh));
+    try testing.io.sleep(.fromMilliseconds(15), .awake);
+
+    const chunk: [4096]u8 = @splat(0xab);
+    while (true) {
+        const wrc = std.posix.system.write(fds[0], &chunk, chunk.len);
+        if (std.posix.errno(wrc) == .AGAIN) break;
+        if (std.posix.errno(wrc) != .SUCCESS) break;
+    }
+
+    const CheckWritable = struct {
+        pub const Output = usize;
+        src: *rt.IoSource,
+        pub fn poll(self: *@This(), cx: *Context) Poll(usize) {
+            var ready_count: usize = 0;
+            for (0..10) |_| {
+                switch (self.src.writable(cx)) {
+                    .ready => ready_count += 1,
+                    .pending => break,
+                }
+            }
+            self.src.cancelWaits(cx.header);
+            return .{ .ready = ready_count };
+        }
+    };
+    const ready_count = try r.blockOn(CheckWritable, .{ .src = &src });
+    try testing.expect(ready_count < 10);
+}
+
+test "timer: far-future deadline does not spin driver or overflow timeout" {
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 1, .monitor_interval_ns = 0 });
+    defer r.deinit();
+
+    const FarSleep = struct {
+        pub const Output = void;
+        t: rt.Timer = .{},
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            return self.t.sleepUntil(cx, std.math.maxInt(u64));
+        }
+        pub fn deinit(self: *@This()) void {
+            _ = self.t.cancel();
+        }
+    };
+    var h = try r.spawn(FarSleep, .{});
+    defer {
+        h.abort();
+        while (!h.isFinished()) std.Thread.yield() catch {};
+        h.deinit();
+    }
+    try testing.io.sleep(.fromMilliseconds(10), .awake);
+    const g0 = r.driver().gen.load(.acquire);
+    try testing.io.sleep(.fromMilliseconds(30), .awake);
+    const g1 = r.driver().gen.load(.acquire);
+    try testing.expect(g1 - g0 < 100);
+}
+
+test "scheduler: parked worker wakes when poll leaves both lifo and queued task" {
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 2, .monitor_interval_ns = 0 });
+    defer r.deinit();
+
+    const Shared = struct {
+        b_ran: std.atomic.Value(bool) = .init(false),
+        c_waker: ?rt.Waker = null,
+        c_ready: std.atomic.Value(bool) = .init(false),
+        io: std.Io,
+    };
+    const TaskB = struct {
+        pub const Output = void;
+        s: *Shared,
+        pub fn poll(self: *@This(), _: *Context) Poll(void) {
+            self.s.b_ran.store(true, .release);
+            return .{ .ready = {} };
+        }
+    };
+    const TaskC = struct {
+        pub const Output = bool;
+        s: *Shared,
+        step: u8 = 0,
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            if (self.step == 0) {
+                self.s.c_waker = cx.waker();
+                self.s.c_ready.store(true, .release);
+                self.step = 1;
+                return .pending;
+            }
+            var i: usize = 0;
+            while (!self.s.b_ran.load(.acquire) and i < 100) : (i += 1) {
+                self.s.io.sleep(.fromMilliseconds(1), .awake) catch {};
+            }
+            return .{ .ready = self.s.b_ran.load(.acquire) };
+        }
+    };
+    const TaskA = struct {
+        pub const Output = void;
+        s: *Shared,
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            self.s.io.sleep(.fromMilliseconds(20), .awake) catch {};
+            cx.runtime().spawnDetached(TaskB, .{ .s = self.s }) catch @panic("oom");
+            self.s.c_waker.?.wake();
+            return .{ .ready = {} };
+        }
+    };
+
+    var s: Shared = .{ .io = testing.io };
+    var hc = try r.spawn(TaskC, .{ .s = &s });
+    while (!s.c_ready.load(.acquire)) std.Thread.yield() catch {};
+    try r.spawnDetached(TaskA, .{ .s = &s });
+    while (!hc.isFinished()) try testing.io.sleep(.fromMilliseconds(1), .awake);
+    try testing.expect(try hc.tryResult().?);
+}

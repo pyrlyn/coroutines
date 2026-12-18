@@ -167,8 +167,8 @@ const Tracking = struct {
 pub const Scope = struct {
     io: Io,
     group: Io.Group = .init,
-    /// Running tasks.
-    pending: std.atomic.Value(usize) = .init(0),
+    /// Running tasks plus 1 for the owner until join starts.
+    pending: std.atomic.Value(usize) = .init(1),
     /// `@intFromError` of the first failure, 0 = none.
     first_error: std.atomic.Value(@Int(.unsigned, @bitSizeOf(anyerror))) = .init(0),
     /// Set when the first task fails or the last one finishes.
@@ -216,7 +216,8 @@ pub const Scope = struct {
     /// joining the remaining tasks. If the caller is canceled while waiting,
     /// all tasks are canceled and `error.Canceled` is returned.
     pub fn join(s: *Scope) anyerror!void {
-        if (s.pending.load(.acquire) != 0) {
+        s.finishOne();
+        if (s.pending.load(.acquire) != 0 and s.firstError() == null) {
             s.wake.wait(s.io) catch |e| {
                 s.group.cancel(s.io);
                 return e;
@@ -227,6 +228,7 @@ pub const Scope = struct {
             return e;
         }
         try s.group.await(s.io);
+        if (s.firstError()) |e| return e;
     }
 
     /// Cancels every task and waits for them.
@@ -628,6 +630,33 @@ test "Runtime: Future.cancel interrupts a blocked receive" {
     var f = try rt.spawn(waitForever, .{ &c, io, &canceled });
     try io.sleep(.fromMilliseconds(5), .awake);
     try testing.expectError(error.Canceled, f.cancel(io));
+}
+
+fn fastOk(done: *std.atomic.Value(bool)) anyerror!void {
+    done.store(true, .release);
+}
+
+fn slowBoom(io: Io) anyerror!void {
+    try io.sleep(.fromMilliseconds(10), .awake);
+    return error.Boom;
+}
+
+test "Scope on Io.Threaded: early completion before join does not swallow later error" {
+    var threaded: Io.Threaded = .init(testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    var buf: [1]u8 = undefined;
+    var c: Channel(u8) = .init(&buf);
+    var canceled: std.atomic.Value(usize) = .init(0);
+    var done: std.atomic.Value(bool) = .init(false);
+    var scope: Scope = .init(io);
+    try scope.spawn(fastOk, .{&done});
+    while (!done.load(.acquire)) std.Thread.yield() catch {};
+    try io.sleep(.fromMilliseconds(5), .awake);
+    try scope.spawn(waitForever, .{ &c, io, &canceled });
+    try scope.spawn(slowBoom, .{io});
+    try testing.expectError(error.Boom, scope.join());
+    try testing.expectEqual(@as(usize, 1), canceled.load(.acquire));
 }
 
 test "backend is known at comptime" {
