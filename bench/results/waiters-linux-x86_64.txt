@@ -1,0 +1,52 @@
+# Linux x86_64; Zig 0.17.1 ReleaseFast; one worker; one sequential run per cell.
+# Benchmark code fbd228c2d1948bbc1265da352b913fc24403fc79.
+# ELF SHA-256 7f1f875b5d36eeded66e00d60299a083093ee52c8300057a685550778eaf430d.
+# VmRSS and getrusage peak are separate Linux counters and can differ slightly.
+
+os=linux arch=x86_64 mode=wake workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=count observer_bytes=90000
+park_ns=8107697 signal_ns=423923 release_to_join_ns=1647751 latency=release_to_poll p50_ns=null p99_ns=null
+rss_bytes baseline=692224 observer_only=786432 parked=2252800 joined=2252800 process_peak=2105344
+
+os=linux arch=x86_64 mode=wake workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=timed observer_bytes=170000
+park_ns=3170628 signal_ns=417060 release_to_join_ns=1613396 latency=release_to_poll p50_ns=454292 p99_ns=875739
+rss_bytes baseline=692224 observer_only=868352 parked=2334720 joined=2334720 process_peak=2236416
+
+os=linux arch=x86_64 mode=abort workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=count observer_bytes=90000
+park_ns=3338481 signal_ns=169407 release_to_join_ns=1386963 latency=abort_to_cleanup p50_ns=null p99_ns=null
+rss_bytes baseline=692224 observer_only=786432 parked=2252800 joined=2252800 process_peak=2236416
+
+os=linux arch=x86_64 mode=abort workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=timed observer_bytes=170000
+park_ns=3475227 signal_ns=167073 release_to_join_ns=1377355 latency=abort_to_cleanup p50_ns=411818 p99_ns=762894
+rss_bytes baseline=696320 observer_only=872448 parked=2338816 joined=2338816 process_peak=2236416
+
+os=linux arch=x86_64 mode=wake workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=count observer_bytes=900000
+park_ns=46791750 signal_ns=7166157 release_to_join_ns=10388100 latency=release_to_poll p50_ns=null p99_ns=null
+rss_bytes baseline=692224 observer_only=1597440 parked=15319040 joined=15319040 process_peak=15212544
+
+os=linux arch=x86_64 mode=wake workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=timed observer_bytes=1700000
+park_ns=41886264 signal_ns=4764337 release_to_join_ns=10640131 latency=release_to_poll p50_ns=5282525 p99_ns=9352233
+rss_bytes baseline=692224 observer_only=2400256 parked=16121856 joined=16121856 process_peak=15867904
+
+os=linux arch=x86_64 mode=abort workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=count observer_bytes=900000
+park_ns=27205189 signal_ns=1889763 release_to_join_ns=6440560 latency=abort_to_cleanup p50_ns=null p99_ns=null
+rss_bytes baseline=688128 observer_only=1593344 parked=15314944 joined=15314944 process_peak=15081472
+
+os=linux arch=x86_64 mode=abort workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=timed observer_bytes=1700000
+park_ns=14277571 signal_ns=1629817 release_to_join_ns=9394853 latency=abort_to_cleanup p50_ns=3537121 p99_ns=7252045
+rss_bytes baseline=688128 observer_only=2396160 parked=16117760 joined=16117760 process_peak=15998976
+
+os=linux arch=x86_64 mode=wake workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=count observer_bytes=9000000
+park_ns=138634390 signal_ns=65580289 release_to_join_ns=87594274 latency=release_to_poll p50_ns=null p99_ns=null
+rss_bytes baseline=692224 observer_only=9699328 parked=145833984 joined=145833984 process_peak=145760256
+
+os=linux arch=x86_64 mode=wake workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=timed observer_bytes=17000000
+park_ns=140621697 signal_ns=48139706 release_to_join_ns=120357124 latency=release_to_poll p50_ns=55607299 p99_ns=105596451
+rss_bytes baseline=696320 observer_only=17707008 parked=153841664 joined=153841664 process_peak=153624576
+
+os=linux arch=x86_64 mode=abort workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=count observer_bytes=9000000
+park_ns=106049856 signal_ns=31816549 release_to_join_ns=80938748 latency=abort_to_cleanup p50_ns=null p99_ns=null
+rss_bytes baseline=692224 observer_only=9699328 parked=145833984 joined=145833984 process_peak=145760256
+
+os=linux arch=x86_64 mode=abort workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=timed observer_bytes=17000000
+park_ns=121329861 signal_ns=21400568 release_to_join_ns=113951298 latency=abort_to_cleanup p50_ns=44137515 p99_ns=98403670
+rss_bytes baseline=696320 observer_only=17707008 parked=153841664 joined=153841664 process_peak=153755648

@@ -68,7 +68,9 @@ waiter or permit.
   spawning. `parked` is after the quiescent cut and proof, `joined` is after
   all handles are checked, and `process_peak` is OS high-water RSS. macOS
   current RSS comes from Mach task info; Linux uses `/proc/self/status`.
-  Unsupported measurements print `null`. Allocator slabs may stay resident
+  Linux updates those counters separately, so the coarse `getrusage` peak can
+  appear slightly below a `VmRSS` snapshot. Unsupported measurements print
+  `null`. Allocator slabs may stay resident
   until runtime teardown, which is not a leaked waiting task.
 
 ## Initial Apple Silicon sample
@@ -90,4 +92,18 @@ For 1M tasks, count-only parked RSS was about 163.4 MiB versus about
 the timestamps. Count-only and timed timings vary with workload and
 load; this single run per cell cannot isolate a stable time overhead.
 
-Linux runtime execution and worker counts above one were not verified in this run.
+## Initial Linux x86_64 sample
+
+The same one-worker protocol passed every wake and abort case on Linux
+x86_64, using a static musl build (see [raw rows](../bench/results/waiters-linux-x86_64.txt)).
+At 1M tasks, timed parked RSS was 153,841,664 B in both operations versus
+145,833,984 B without per-ID timestamps. In the timed runs the runtime
+baseline was 696,320 B and observer-only RSS was 17,707,008 B. The timed
+wake batch p50/p99 was 55.607/105.596 ms; abort to cleanup was 44.138/98.404 ms.
+These are one run per case on a different machine, not paired comparisons
+with macOS or multi-worker measurements.
+
+Linux current RSS is streamed from procfs: the file is readable even
+though its reported size is zero. Run `zig build test-waiter-metrics` to
+check parsing valid, absent and malformed RSS rows without running the
+benchmark. Multi-worker scale remains unverified.
