@@ -155,7 +155,6 @@ pub const fd_t = std.posix.fd_t;
 
 const READABLE: u8 = 1;
 const WRITABLE: u8 = 2;
-const HUP: u8 = 4;
 
 /// A file descriptor registered with the reactor (non-blocking sockets,
 /// pipes, ttys). Embed it in a task or in shared state; it must not move
@@ -200,7 +199,7 @@ pub const IoSource = struct {
     fn wait(s: *IoSource, cx: *rt.Context, bit: u8, slot: *?*Header) rt.Poll(void) {
         s.lock.lock();
         defer s.lock.unlock();
-        if (s.ready & (bit | HUP) != 0) {
+        if (s.ready & bit != 0) {
             s.ready &= ~bit;
             slot.* = null;
             return .{ .ready = {} };
@@ -249,11 +248,11 @@ pub const IoSource = struct {
         s.lock.lock();
         defer s.lock.unlock();
         s.ready |= bits;
-        if (bits & (READABLE | HUP) != 0) if (s.read_task) |t| {
+        if (bits & READABLE != 0) if (s.read_task) |t| {
             s.read_task = null;
             rt.wakeHeader(t);
         };
-        if (bits & (WRITABLE | HUP) != 0) if (s.write_task) |t| {
+        if (bits & WRITABLE != 0) if (s.write_task) |t| {
             s.write_task = null;
             rt.wakeHeader(t);
         };
@@ -292,8 +291,6 @@ fn setNonBlocking(fd: fd_t) IoSource.Error!void {
 const EV_ADD: u16 = 0x0001;
 const EV_DELETE: u16 = 0x0002;
 const EV_CLEAR: u16 = 0x0020;
-const EV_EOF: u16 = 0x8000;
-const EV_ERROR: u16 = 0x4000;
 const EV_RECEIPT: u16 = 0x0040;
 const NOTE_TRIGGER: u32 = 0x01000000;
 const user_ident: usize = 0x5254; // "RT"
@@ -334,7 +331,11 @@ const Poller = if (has_kqueue) struct {
         var evs: [64]std.c.Kevent = undefined;
         var ts: std.c.timespec = undefined;
         const tsp: ?*const std.c.timespec = if (timeout_ns) |ns| blk: {
-            ts = .{ .sec = @intCast(ns / std.time.ns_per_s), .nsec = @intCast(ns % std.time.ns_per_s) };
+            const sec = ns / std.time.ns_per_s;
+            ts = if (sec >= std.time.s_per_day)
+                .{ .sec = std.time.s_per_day, .nsec = 0 }
+            else
+                .{ .sec = @intCast(sec), .nsec = @intCast(ns % std.time.ns_per_s) };
             break :blk &ts;
         } else null;
         const n = std.c.kevent(p.kq, &evs, 0, &evs, evs.len, tsp);
@@ -342,8 +343,7 @@ const Poller = if (has_kqueue) struct {
         for (evs[0..@intCast(n)]) |e| {
             if (e.filter == std.c.EVFILT.USER or e.udata == 0) continue;
             const s: *IoSource = @ptrFromInt(e.udata);
-            var bits: u8 = if (e.filter == std.c.EVFILT.READ) READABLE else WRITABLE;
-            if (e.flags & (EV_EOF | EV_ERROR) != 0) bits |= HUP;
+            const bits: u8 = if (e.filter == std.c.EVFILT.READ) READABLE else WRITABLE;
             s.onEvent(bits);
         }
     }
@@ -378,7 +378,7 @@ const Poller = if (has_kqueue) struct {
     }
     fn wait(p: *@This(), timeout_ns: ?u64) void {
         var evs: [64]linux.epoll_event = undefined;
-        const ms: i32 = if (timeout_ns) |ns| @intCast(@min((ns + std.time.ns_per_ms - 1) / std.time.ns_per_ms, std.math.maxInt(i32))) else -1;
+        const ms: i32 = if (timeout_ns) |ns| @intCast(@min((ns +| (std.time.ns_per_ms - 1)) / std.time.ns_per_ms, std.math.maxInt(i32))) else -1;
         const rc = linux.epoll_wait(p.ep, &evs, evs.len, ms);
         if (linux.errno(rc) != .SUCCESS) return;
         for (evs[0..rc]) |e| {
@@ -389,10 +389,9 @@ const Poller = if (has_kqueue) struct {
             }
             const s: *IoSource = @ptrFromInt(e.data.ptr);
             var bits: u8 = 0;
-            if (e.events & linux.EPOLL.IN != 0) bits |= READABLE;
-            if (e.events & linux.EPOLL.OUT != 0) bits |= WRITABLE;
-            if (e.events & (linux.EPOLL.HUP | linux.EPOLL.ERR | linux.EPOLL.RDHUP) != 0) bits |= HUP;
-            s.onEvent(bits);
+            if (e.events & (linux.EPOLL.IN | linux.EPOLL.RDHUP | linux.EPOLL.HUP | linux.EPOLL.ERR) != 0) bits |= READABLE;
+            if (e.events & (linux.EPOLL.OUT | linux.EPOLL.HUP | linux.EPOLL.ERR) != 0) bits |= WRITABLE;
+            if (bits != 0) s.onEvent(bits);
         }
     }
 } else struct {
@@ -535,6 +534,7 @@ pub const Driver = struct {
     pool_threads: [max_pool_threads]std.Thread = undefined,
     pool_started: usize = 0,
     pool_idle: usize = 0,
+    pool_queued: usize = 0,
     pool_word: std.atomic.Value(u32) = .init(0),
     pool_inflight: std.atomic.Value(usize) = .init(0),
 
@@ -571,8 +571,10 @@ pub const Driver = struct {
     pub fn deinit(d: *Driver) void {
         // Blocking ops still running hold pointers into tasks: let them end.
         while (d.pool_inflight.load(.acquire) != 0) std.Thread.yield() catch {};
+        d.pool_lock.lock();
         d.stop.store(true, .seq_cst);
-        d.pool_word.store(1, .release);
+        _ = d.pool_word.fetchAdd(1, .release);
+        d.pool_lock.unlock();
         d.r.io.futexWake(u32, &d.pool_word.raw, max_pool_threads);
         for (d.pool_threads[0..d.pool_started]) |t| t.join();
         if (!d.started.load(.acquire)) return;
@@ -690,7 +692,8 @@ pub const Driver = struct {
         op.next = null;
         if (d.pool_tail) |t| t.next = op else d.pool_head = op;
         d.pool_tail = op;
-        const need_thread = d.pool_idle == 0 and d.pool_started < max_pool_threads;
+        d.pool_queued += 1;
+        const need_thread = d.pool_queued > d.pool_idle and d.pool_started < max_pool_threads;
         var spawn_err: ?anyerror = null;
         if (need_thread) {
             if (std.Thread.spawn(.{ .stack_size = 1024 * 1024 }, poolMain, .{d})) |t| {
@@ -702,25 +705,24 @@ pub const Driver = struct {
             // No thread at all: take the op back.
             d.pool_head = null;
             d.pool_tail = null;
+            d.pool_queued = 0;
             d.pool_lock.unlock();
             _ = d.pool_inflight.fetchSub(1, .acq_rel);
             return error.SystemResources;
         }
+        _ = d.pool_word.fetchAdd(1, .release);
         d.pool_lock.unlock();
-        d.pool_word.store(1, .release);
         d.r.io.futexWake(u32, &d.pool_word.raw, 1);
     }
 
     fn poolMain(d: *Driver) void {
         while (true) {
             d.pool_lock.lock();
-            const op = d.pool_head;
-            if (op) |o| {
+            if (d.pool_head) |o| {
                 d.pool_head = o.next;
                 if (d.pool_head == null) d.pool_tail = null;
-            } else d.pool_idle += 1;
-            d.pool_lock.unlock();
-            if (op) |o| {
+                d.pool_queued -= 1;
+                d.pool_lock.unlock();
                 o.run(o);
                 d.pool_lock.lock();
                 rt.wakeHeader(o.task.?);
@@ -729,15 +731,17 @@ pub const Driver = struct {
                 _ = d.pool_inflight.fetchSub(1, .acq_rel);
                 continue;
             }
-            if (d.stop.load(.acquire)) return;
-            while (d.pool_word.swap(0, .acquire) == 0) {
-                if (d.stop.load(.acquire)) break;
-                d.r.io.futexWaitUncancelable(u32, &d.pool_word.raw, 0);
+            if (d.stop.load(.acquire)) {
+                d.pool_lock.unlock();
+                return;
             }
+            const seq = d.pool_word.load(.monotonic);
+            d.pool_idle += 1;
+            d.pool_lock.unlock();
+            d.r.io.futexWaitUncancelable(u32, &d.pool_word.raw, seq);
             d.pool_lock.lock();
             d.pool_idle -= 1;
             d.pool_lock.unlock();
-            if (d.stop.load(.acquire) and d.pool_head == null) return;
         }
     }
 };

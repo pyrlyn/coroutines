@@ -759,7 +759,7 @@ pub const Runtime = struct {
         w.polling = false;
         if (w.queue.unpublished() != 0) {
             w.queue.publish();
-            if (w.queue.ownerLen() > 1) r.notifyParked();
+            if (w.queue.ownerLen() > 1 or w.lifo != null) r.notifyParked();
         }
     }
 
