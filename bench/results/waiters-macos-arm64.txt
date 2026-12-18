@@ -1,0 +1,50 @@
+# macOS arm64; Zig 0.17.1 ReleaseFast; one worker; one sequential run per cell.
+# See docs/waiters-benchmark.md for the measured intervals and observer overhead.
+
+os=macos arch=aarch64 mode=wake workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=count observer_bytes=90000
+park_ns=3205750 signal_ns=446291 release_to_join_ns=2004208 latency=release_to_poll p50_ns=null p99_ns=null
+rss_bytes baseline=2080768 observer_only=2195456 parked=3981312 joined=3981312 process_peak=3997696
+
+os=macos arch=aarch64 mode=wake workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=timed observer_bytes=170000
+park_ns=2845167 signal_ns=276167 release_to_join_ns=1580125 latency=release_to_poll p50_ns=366958 p99_ns=550750
+rss_bytes baseline=2080768 observer_only=2277376 parked=4063232 joined=4063232 process_peak=4079616
+
+os=macos arch=aarch64 mode=abort workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=count observer_bytes=90000
+park_ns=2935875 signal_ns=83750 release_to_join_ns=1404334 latency=abort_to_cleanup p50_ns=null p99_ns=null
+rss_bytes baseline=2080768 observer_only=2211840 parked=3981312 joined=3981312 process_peak=3997696
+
+os=macos arch=aarch64 mode=abort workers=1 tasks=10000 registered=10000 joined=10000 cleanup=10000 remaining_waiters=0 instrumentation=timed observer_bytes=170000
+park_ns=2917250 signal_ns=74375 release_to_join_ns=1379375 latency=abort_to_cleanup p50_ns=205542 p99_ns=390042
+rss_bytes baseline=2080768 observer_only=2277376 parked=4063232 joined=4063232 process_peak=4079616
+
+os=macos arch=aarch64 mode=wake workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=count observer_bytes=900000
+park_ns=6650625 signal_ns=4357583 release_to_join_ns=6253875 latency=release_to_poll p50_ns=null p99_ns=null
+rss_bytes baseline=2080768 observer_only=3031040 parked=19218432 joined=19218432 process_peak=19234816
+
+os=macos arch=aarch64 mode=wake workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=timed observer_bytes=1700000
+park_ns=10740208 signal_ns=6846416 release_to_join_ns=10169875 latency=release_to_poll p50_ns=6862208 p99_ns=9266333
+rss_bytes baseline=2080768 observer_only=3833856 parked=20021248 joined=20021248 process_peak=20037632
+
+os=macos arch=aarch64 mode=abort workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=count observer_bytes=900000
+park_ns=7844291 signal_ns=1125584 release_to_join_ns=4529125 latency=abort_to_cleanup p50_ns=null p99_ns=null
+rss_bytes baseline=2080768 observer_only=3031040 parked=19218432 joined=19218432 process_peak=19234816
+
+os=macos arch=aarch64 mode=abort workers=1 tasks=100000 registered=100000 joined=100000 cleanup=100000 remaining_waiters=0 instrumentation=timed observer_bytes=1700000
+park_ns=7322541 signal_ns=842625 release_to_join_ns=8307250 latency=abort_to_cleanup p50_ns=3528666 p99_ns=6472791
+rss_bytes baseline=2080768 observer_only=3833856 parked=20021248 joined=20021248 process_peak=20037632
+
+os=macos arch=aarch64 mode=wake workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=count observer_bytes=9000000
+park_ns=69488709 signal_ns=62075500 release_to_join_ns=81066209 latency=release_to_poll p50_ns=null p99_ns=null
+rss_bytes baseline=2097152 observer_only=11173888 parked=171376640 joined=171376640 process_peak=171393024
+
+os=macos arch=aarch64 mode=wake workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=timed observer_bytes=17000000
+park_ns=54377375 signal_ns=46970958 release_to_join_ns=90301000 latency=release_to_poll p50_ns=51905708 p99_ns=80166583
+rss_bytes baseline=2080768 observer_only=19152896 parked=179355648 joined=179355648 process_peak=179372032
+
+os=macos arch=aarch64 mode=abort workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=count observer_bytes=9000000
+park_ns=50704875 signal_ns=19643667 release_to_join_ns=39599292 latency=abort_to_cleanup p50_ns=null p99_ns=null
+rss_bytes baseline=2064384 observer_only=11124736 parked=171327488 joined=171327488 process_peak=171343872
+
+os=macos arch=aarch64 mode=abort workers=1 tasks=1000000 registered=1000000 joined=1000000 cleanup=1000000 remaining_waiters=0 instrumentation=timed observer_bytes=17000000
+park_ns=57672584 signal_ns=13107042 release_to_join_ns=64943959 latency=abort_to_cleanup p50_ns=23862084 p99_ns=54303334
+rss_bytes baseline=2080768 observer_only=19152896 parked=179355648 joined=179355648 process_peak=179372032

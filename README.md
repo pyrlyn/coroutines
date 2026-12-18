@@ -76,6 +76,7 @@ Full reference: [docs/API.md](docs/API.md).
 - [`rt` runtime](docs/rt.md): the work-stealing scheduler.
 - [API](docs/API.md): public surface.
 - [Benchmarks](docs/benchmarks.md): results, process sweep, analysis and backends by task count.
+- [Suspended waiters benchmark](docs/waiters-benchmark.md): parked-task proof, wake/abort timing and RSS.
 
 ## License
 
