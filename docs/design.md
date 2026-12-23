@@ -1,7 +1,7 @@
 ---
 title: Design notes
 tags:
-  - coroutines
+  - spindle
   - architecture
 ---
 
@@ -45,7 +45,7 @@ See [README](../README.md) for a short overview and [[API|API.md]] for the publi
 
 * Built only on the `std.Io` interface, so the same code runs on `std.Io.Threaded`
   (thread pool, all OSes) or an evented `Io` where the standard library has one
-  (`coroutines.io.evented_available`; experimental in 0.17 and not available on Windows,
+  (`spindle.io.evented_available`; experimental in 0.17 and not available on Windows,
   so tests use `std.Io.Threaded`).
 * `spawnEach` spawns many small tasks into an `Io.Group`; `Group.await` /
   `Group.cancel` give completion and cancellation for the whole group.
@@ -86,6 +86,6 @@ Caveats with Zig 0.17.1 (details in `src/vendor/zig-0.17.1/README.md`):
   `Io/Uring.zig` and `Io/Dispatch.zig`; the patches only remove stale `net_accept` prongs.
 * Upstream fiber switching misbehaves in optimized builds: a single spawn plus await aborts or returns
   garbage. `evented.available` is therefore false outside Debug, unless the root file sets
-  `pub const coroutines_evented_allow_optimized = true`.
+  `pub const spindle_evented_allow_optimized = true`.
 * On libdispatch, canceling a fiber that is in `sleep` or blocked on a contended queue is
   broken upstream. The tests that need it are skipped on macOS.

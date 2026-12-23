@@ -1,7 +1,7 @@
 ---
 title: Benchmarks
 tags:
-  - coroutines
+  - spindle
   - reference
 ---
 

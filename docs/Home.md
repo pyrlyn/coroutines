@@ -1,11 +1,11 @@
 ---
-title: coroutines documentation
+title: spindle documentation
 tags:
-  - coroutines
+  - spindle
   - moc
 ---
 
-# coroutines
+# spindle
 
 Coroutine libraries for Zig 0.17.1 in one package: stackless state machines, helpers on
 `std.Io`, an evented (fiber) runtime and a work-stealing runtime for stackless tasks.

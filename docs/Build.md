@@ -1,7 +1,7 @@
 ---
 title: Build and test
 tags:
-  - coroutines
+  - spindle
   - guide
 ---
 
@@ -25,7 +25,7 @@ Defined in [`build.zig`](../build.zig):
 | Command | What it does |
 |---|---|
 | `zig build` | builds and installs the `bench` and `bench-rt` binaries into `zig-out/bin/` |
-| `zig build test` | runs the unit tests of the `coroutines` module |
+| `zig build test` | runs the unit tests of the `spindle` module |
 | `zig build bench` | runs `bench` (ReleaseFast by default) |
 | `zig build bench -Dbench-optimize=Debug` | the same with a Debug `bench` binary |
 | `zig build bench-rt` | runs `bench-rt` (always ReleaseFast) |

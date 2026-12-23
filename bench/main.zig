@@ -4,16 +4,16 @@
 //! context switches are attributed to that variant only.
 const std = @import("std");
 const builtin = @import("builtin");
-const coro = @import("coroutines");
+const coro = @import("spindle");
 const sm = coro.state_machine;
 const Io = std.Io;
 
 const is_windows = builtin.os.tag == .windows;
 
-/// Lets `coroutines.evented` run in this ReleaseFast binary despite the
+/// Lets `spindle.evented` run in this ReleaseFast binary despite the
 /// upstream fiber bug in optimized builds (see `evented.allow_optimized`).
 /// A crashing `ev-*` variant is reported as failed, not hidden.
-pub const coroutines_evented_allow_optimized = true;
+pub const spindle_evented_allow_optimized = true;
 const ev = coro.evented;
 
 // ------------------------------------------------------------ workload
@@ -510,7 +510,7 @@ const Suite = struct { name: []const u8, title: []const u8, variants: []const []
 const suites = [_]Suite{
     .{ .name = "switch", .title = "Switch cost", .variants = &.{ "sm-switch", "io-switch" } },
     .{ .name = "spawn", .title = "Spawn and run 10,000 small tasks", .variants = &.{ "sm-1thread", "sm-parallel", "io-group" } },
-    .{ .name = "evented", .title = "std.Io.Threaded vs evented runtime (coroutines.evented)", .variants = &.{ "io-switch", "ev-switch", "io-group", "ev-group", "io-dispatch", "ev-dispatch" } },
+    .{ .name = "evented", .title = "std.Io.Threaded vs evented runtime (spindle.evented)", .variants = &.{ "io-switch", "ev-switch", "io-group", "ev-group", "io-dispatch", "ev-dispatch" } },
     .{ .name = "procs", .title = "Processes vs coroutines, same 10,000-task workload", .variants = &.{ "sequential", "procs2", "sm-1thread", "sm-parallel", "io-group" } },
 };
 

@@ -1572,7 +1572,7 @@ const Group = struct {
 
     fn lock(group: Group, ev: *Evented) void {
         const mutex = group.mutexPtr();
-        // coroutines patch: `SwitchMessage.handle` runs `.group_await` /
+        // spindle patch: `SwitchMessage.handle` runs `.group_await` /
         // `.group_cancel` right after a context switch, which may land on
         // the thread's idle context. There is no fiber to suspend there, so
         // a contended lock must not wait on the futex (that asserts in

@@ -1,7 +1,7 @@
-//! "Before": the same workloads on pyrlyn/coroutines main (cf6d8a7), i.e. std.Io
+//! "Before": the same workloads on pyrlyn/spindle main (cf6d8a7), i.e. std.Io
 //! on Io.Threaded (Group.async / Future.await / Io.Queue). Multi-thread only.
 const std = @import("std");
-const coro = @import("coroutines");
+const coro = @import("spindle");
 const Io = std.Io;
 
 const JOIN_ONE_N = 200_000;

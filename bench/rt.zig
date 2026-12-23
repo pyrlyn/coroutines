@@ -1,9 +1,9 @@
-//! Benchmarks of `coroutines.rt` with the same workloads as the tokio and Go
+//! Benchmarks of `spindle.rt` with the same workloads as the tokio and Go
 //! programs in the comparison (see bench/results/rt-vs-tokio-go-*.md).
 //! Output: "<name> <ns_per_op> <allocs_per_op> <bytes_per_op>" per line.
 //! Usage: bench-rt [workers]   (workers for the multi-thread runs; 0 = CPUs)
 const std = @import("std");
-const coro = @import("coroutines");
+const coro = @import("spindle");
 const rt = coro.rt;
 const Io = std.Io;
 const Context = rt.Context;

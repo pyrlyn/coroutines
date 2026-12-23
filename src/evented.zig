@@ -2,7 +2,7 @@
 //! task (`await`, a full or empty channel, a limiter, `sleep`) suspends only
 //! its fiber. The OS thread stays free for other tasks.
 //!
-//! This layer is separate from `coroutines.io`, which stays on whatever `Io`
+//! This layer is separate from `spindle.io`, which stays on whatever `Io`
 //! the caller passes (usually `std.Io.Threaded`). Here the runtime owns the
 //! evented `Io` instance:
 //!
@@ -47,9 +47,9 @@ pub const backend: enum { none, io_uring, dispatch } = if (Backend == void) .non
 /// `Future.await` (ReleaseSafe, io_uring), returns a garbage result
 /// (ReleaseFast, libdispatch) or segfaults (ReleaseSmall, libdispatch).
 /// The runtime is therefore only enabled in Debug builds, unless the root
-/// file declares `pub const coroutines_evented_allow_optimized = true`
+/// file declares `pub const spindle_evented_allow_optimized = true`
 /// (the benchmarks do this, to measure despite the bug).
-pub const allow_optimized = @hasDecl(root, "coroutines_evented_allow_optimized") and root.coroutines_evented_allow_optimized;
+pub const allow_optimized = @hasDecl(root, "spindle_evented_allow_optimized") and root.spindle_evented_allow_optimized;
 const root = @import("root");
 
 /// True when `Runtime` works on this target and build mode.
@@ -75,7 +75,7 @@ pub const Runtime = struct {
     /// `gpa` must be thread-safe: fibers are created and destroyed on the
     /// backend's threads.
     pub fn init(rt: *Runtime, gpa: Allocator, options: Options) !void {
-        if (!available) @compileError("coroutines.evented: no evented backend for this target, Zig version or build mode (see `available`)");
+        if (!available) @compileError("spindle.evented: no evented backend for this target, Zig version or build mode (see `available`)");
         rt.tracking = .{ .child = gpa };
         rt.baseline = 0;
         const a = rt.tracking.allocator();
