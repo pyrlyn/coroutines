@@ -485,10 +485,10 @@ test "big task frames use the allocator directly" {
     try withRuntime(.{ .workers = 2 }, struct {
         const Big = struct {
             pub const Output = u8;
-            pad: [10000]u8 = @splat(1),
+            pad: [100_000]u8 = @splat(1),
             pub fn poll(self: *@This(), cx: *Context) Poll(u8) {
                 _ = cx;
-                return .{ .ready = self.pad[9999] };
+                return .{ .ready = self.pad[99_999] };
             }
         };
         fn f(r: *rt.Runtime) !void {
@@ -513,8 +513,7 @@ test "frames freed by one workload are reused by the next" {
 }
 
 test "over-aligned tasks: frames are recycled by base address" {
-    // Zig may place the header after the task in the frame; freeing must
-    // still return the frame's base address to the pool.
+    // The task starts after padding that follows the header.
     const Wide = struct {
         pub const Output = u64;
         x: u128,
@@ -1322,7 +1321,7 @@ test "scheduler: parked worker wakes when poll leaves both lifo and queued task"
 test "deinit frees big frames of tasks that are still pending" {
     const BigStuck = struct {
         pub const Output = void;
-        pad: [10000]u8 = @splat(0),
+        pad: [100_000]u8 = @splat(0),
         pub fn poll(_: *@This(), _: *Context) Poll(void) {
             return .pending;
         }
@@ -1666,4 +1665,36 @@ test "waker: a wake that finds the task already queued still publishes its data"
     h.deinit();
     s.waker.?.deinit();
     try testing.expect(!lost);
+}
+
+test "workers start only when there is work for them" {
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 4 });
+    defer r.deinit();
+    const started = struct {
+        fn f(x: *rt.Runtime) usize {
+            x.idle.mutex.lockUncancelable(x.io);
+            defer x.idle.mutex.unlock(x.io);
+            var n: usize = 0;
+            for (x.workers) |*w| n += @intFromBool(w.thread != null);
+            return n;
+        }
+    }.f;
+    try testing.expectEqual(1, started(&r));
+    // Each task occupies a worker until all four run at once.
+    const Meet = struct {
+        pub const Output = void;
+        n: *std.atomic.Value(u32),
+        pub fn poll(self: *@This(), _: *Context) Poll(void) {
+            _ = self.n.fetchAdd(1, .acq_rel);
+            while (self.n.load(.acquire) < 4) std.Thread.yield() catch {};
+            return .{ .ready = {} };
+        }
+    };
+    var n: std.atomic.Value(u32) = .init(0);
+    var hs: [4]rt.JoinHandle(Meet) = undefined;
+    for (&hs) |*h| h.* = try r.spawn(Meet, .{ .n = &n });
+    while (n.load(.acquire) < 4) std.Thread.yield() catch {};
+    try testing.expectEqual(4, started(&r));
+    for (&hs) |*h| h.deinit();
 }

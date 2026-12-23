@@ -191,8 +191,11 @@ both.
 
 The design is the one tokio and Go use, written for stackless Zig tasks:
 
-* **Persistent workers.** `init` starts the threads once. An idle worker spins
-  for `spin_rounds`, then parks on a futex. At most half of the workers search
+* **Persistent workers, started on demand.** `init` starts one thread. The
+  others start when a parked worker would be woken and all that have a thread
+  are awake, and then live until `deinit`. If a thread cannot be started, the
+  runtime goes on with those it has. An idle worker spins for `spin_rounds`,
+  then parks on a futex. At most half of the workers search
   for work at a time; a searcher that finds work wakes the next one.
 * **Per-worker run queue** (256 slots, FIFO for the owner, so `yieldNow`
   really yields). Thieves take **half** of a random victim's queue with one
@@ -208,8 +211,14 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   spawn + join it is run by the same worker as soon as the parent waits. Two or
   more queued tasks, or a displaced LIFO task, wake one.
 * **Task frames** (header + task, then the result in the same bytes) come from
-  per-worker free lists in size classes (64 B … 4 KiB) backed by 64 KiB slabs.
-  A spawn allocates nothing in steady state; larger tasks use `gpa` directly.
+  per-worker free lists in 16 size classes (64 B … 16 KiB) backed by 64 KiB
+  slabs. A slab is carved frame by frame, so memory nobody needed is never
+  touched. A spawn allocates nothing in steady state; larger tasks use `gpa`
+  directly.
+* **24-byte header.** State bits and reference count share one word, so ending
+  a task or waking it and dropping the reference is one atomic operation. The
+  `poll` table is a 32-bit distance from a fixed symbol, and the runtime is
+  recorded once per 64 KiB-aligned slab instead of in every task.
 * **Channels and semaphores** hand values and permits straight to the oldest
   waiter. The waker unlinks the waiter under the lock, releases the lock, and
   then wakes the task and publishes the result in the waiter; the woken task
@@ -235,6 +244,30 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
 * `deinit` drops tasks that are still pending without running their `deinit`
   (their frames are freed). It stops the workers first, then the driver and
   the blocking pool.
+
+## Memory
+
+On Linux, `zig build` also installs `bench-mem`, made from
+[`bench/mem.zig`](../bench/mem.zig), which measures resident memory. x86_64 Linux, 4 CPUs:
+
+| | RSS |
+| --- | --- |
+| idle runtime, `current_thread` | 135 KB |
+| idle runtime, 4 workers | 0.42 MB |
+| idle runtime, 16 workers | 0.48 MB |
+| parked task: nothing, semaphore or `Channel(u32).recv` | 64 B |
+| parked task: `Timer` | 80 B |
+
+On Linux without libc, each thread that has started touches 264 KB, because
+`std` gives every thread a 256 KB signal stack. The application (not a library)
+can turn that off in its root file, and a thread then takes 8 KB:
+
+```zig
+pub const std_options: std.Options = .{ .signal_stack_size = null };
+```
+
+The price is that a stack overflow then ends in a plain segmentation fault
+without a stack trace. An idle runtime of 4 workers drops to 0.16 MB.
 
 ## Benchmarks
 
