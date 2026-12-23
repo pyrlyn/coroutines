@@ -252,17 +252,20 @@ pub fn JoinHandle(comptime T: type) type {
         /// consumed.
         pub fn poll(self: *Self, cx: *Context) Poll(Result(T)) {
             const h = self.header.?;
+            const me = @intFromPtr(cx.header);
             var jw = h.join_waker.load(.acquire);
-            if (jw == join_none) {
+            while (jw != join_done) {
+                if (jw == me) return .pending;
+                // Nobody waits yet, or the task that waited gave the handle
+                // away: this task takes over.
                 _ = cx.header.refs.fetchAdd(1, .monotonic);
-                if (h.join_waker.cmpxchgStrong(join_none, @intFromPtr(cx.header), .acq_rel, .acquire)) |actual| {
-                    _ = cx.header.refs.fetchSub(1, .monotonic); // we are running: not the last ref
-                    jw = actual;
-                } else return .pending;
+                jw = h.join_waker.cmpxchgStrong(jw, me, .acq_rel, .acquire) orelse {
+                    if (jw != join_none) unref(@ptrFromInt(jw));
+                    return .pending;
+                };
+                _ = cx.header.refs.fetchSub(1, .monotonic); // we are running: not the last ref
             }
-            if (jw == join_done) return .{ .ready = self.take() };
-            std.debug.assert(jw == @intFromPtr(cx.header)); // one joiner per handle
-            return .pending;
+            return .{ .ready = self.take() };
         }
 
         /// `poll` that gives up at `deadline` (see `Runtime.now`) with
@@ -360,6 +363,18 @@ const FreeList = struct {
 };
 
 const Slab = struct { next: ?*Slab, bytes: []align(cache_line) u8 };
+
+/// Trails a `big_class` frame, so that `Runtime.deinit` finds the frames of
+/// tasks that never finished.
+const BigNode = struct {
+    prev: ?*BigNode = null,
+    next: ?*BigNode,
+    bytes: []align(cache_line) u8,
+
+    fn offset(size: usize) usize {
+        return std.mem.alignForward(usize, size, @alignOf(BigNode));
+    }
+};
 
 // ------------------------------------------------------------- injector ---
 
@@ -480,6 +495,8 @@ pub const Runtime = struct {
     pool_mutex: Io.Mutex = .init,
     pool: [n_classes]FreeList = @splat(.{}),
     slabs: ?*Slab = null,
+    /// Frames of live `big_class` tasks (guarded by `pool_mutex`).
+    big: ?*BigNode = null,
     /// Live task frames (debug builds only; for leak checks).
     live: std.atomic.Value(usize) = .init(0),
     drv: driver_mod.Driver = undefined,
@@ -516,10 +533,16 @@ pub const Runtime = struct {
     /// Stops and joins the workers and frees all memory. Tasks still
     /// pending are dropped without running `deinit`.
     pub fn deinit(r: *Runtime) void {
-        r.drv.deinit();
+        // Workers first: a task in its last poll may still arm a timer or
+        // submit blocking work, which starts the driver's threads.
         r.shutdown();
         for (r.threads) |t| t.join();
+        r.drv.deinit();
         if (r.threads.len > 0) r.gpa.free(r.threads);
+        while (r.big) |b| {
+            r.big = b.next;
+            r.gpa.free(b.bytes);
+        }
         var s = r.slabs;
         while (s) |slab| {
             s = slab.next;
@@ -550,7 +573,7 @@ pub const Runtime = struct {
 
     /// Whether some worker is not parked.
     pub fn anyWorkerAwake(r: *Runtime) bool {
-        return r.idle.num_idle.load(.monotonic) < r.workers.len;
+        return r.idle.num_idle.load(.seq_cst) < r.workers.len;
     }
 
     /// Times the monitor made a stuck worker's private tasks stealable.
@@ -596,8 +619,10 @@ pub const Runtime = struct {
     /// Runs `task` to completion and returns its result. With
     /// `current_thread` the calling thread runs the scheduler meanwhile;
     /// otherwise it parks until a worker finishes the task. One `blockOn`
-    /// at a time per runtime.
+    /// at a time per runtime, and never from one of its own tasks (it would
+    /// wait for itself).
     pub fn blockOn(r: *Runtime, comptime T: type, task: T) (Allocator.Error || error{Canceled})!T.Output {
+        if (tl_worker) |w| std.debug.assert(w.rt != r);
         r.root_done.store(0, .release);
         var h: JoinHandle(T) = .{ .header = try r.spawnInner(T, task, true, true) };
         if (r.opts.current_thread) {
@@ -648,7 +673,14 @@ pub const Runtime = struct {
 
     fn allocFrame(r: *Runtime, class: u8, size: usize) Allocator.Error!*anyopaque {
         if (class == big_class) {
-            const m = try r.gpa.alignedAlloc(u8, .fromByteUnits(cache_line), size);
+            const off = BigNode.offset(size);
+            const m = try r.gpa.alignedAlloc(u8, .fromByteUnits(cache_line), off + @sizeOf(BigNode));
+            const b: *BigNode = @ptrCast(@alignCast(m.ptr + off));
+            r.pool_mutex.lockUncancelable(r.io);
+            defer r.pool_mutex.unlock(r.io);
+            b.* = .{ .next = r.big, .bytes = m };
+            if (r.big) |n| n.prev = b;
+            r.big = b;
             return m.ptr;
         }
         if (tl_worker) |w| if (w.rt == r) {
@@ -692,8 +724,15 @@ pub const Runtime = struct {
         // Free lists hold frame base addresses, viewed as a `Header`.
         const base: *Header = @ptrFromInt(@intFromPtr(h) - vt.header_offset);
         if (vt.class == big_class) {
-            const p: [*]align(cache_line) u8 = @ptrCast(@alignCast(base));
-            r.gpa.free(p[0..vt.size]);
+            const p: [*]u8 = @ptrCast(base);
+            const b: *BigNode = @ptrCast(@alignCast(p + BigNode.offset(vt.size)));
+            {
+                r.pool_mutex.lockUncancelable(r.io);
+                defer r.pool_mutex.unlock(r.io);
+                if (b.prev) |q| q.next = b.next else r.big = b.next;
+                if (b.next) |n| n.prev = b.prev;
+            }
+            r.gpa.free(b.bytes);
             return;
         }
         if (tl_worker) |w| if (w.rt == r) {
@@ -841,7 +880,10 @@ pub const Runtime = struct {
         r.idle.mutex.unlock(r.io);
 
         if (r.anyWork() or r.shutdown_flag.load(.seq_cst)) {
-            if (r.unidle(w)) return;
+            if (r.unidle(w)) {
+                r.drv.workerBusy();
+                return;
+            }
             // A notifier already took us: its token is on the way.
         }
         while (w.park_word.swap(0, .acquire) == 0) {

@@ -84,13 +84,13 @@ pub const Timer = struct {
 
     /// Ready `ns` nanoseconds after the first poll.
     pub fn sleep(t: *Timer, cx: *rt.Context, ns: u64) rt.Poll(void) {
-        const deadline = if (t.state == .idle) nowNs(cx.runtime().io) +| ns else t.deadline;
+        const deadline = if (@atomicLoad(sync.WaitState, &t.state, .acquire) == .idle) nowNs(cx.runtime().io) +| ns else t.deadline;
         return t.sleepUntil(cx, deadline);
     }
 
     /// Disarms the timer. Returns true if it had already fired.
     pub fn cancel(t: *Timer) bool {
-        if (t.state == .idle) return false;
+        if (@atomicLoad(sync.WaitState, &t.state, .acquire) == .idle) return false;
         const d = t.task.?.rt.driver();
         d.lock.lock();
         defer d.lock.unlock();
@@ -208,7 +208,19 @@ pub const IoSource = struct {
         return .pending;
     }
 
-    /// Withdraws waiting tasks (call from a task's `deinit`).
+    /// Ends the wait of a task whose syscall went through before the event
+    /// was delivered: the task may finish now, and the driver must not wake it.
+    fn endWait(s: *IoSource, cx: *rt.Context, slot: *?*Header) void {
+        // `onEvent` clears the slot when it is done with the task.
+        if (@atomicLoad(?*Header, slot, .acquire) != cx.header) return;
+        s.lock.lock();
+        defer s.lock.unlock();
+        if (slot.* == cx.header) slot.* = null;
+    }
+
+    /// Withdraws a waiting task, given by its `Context.header`. A task that
+    /// stops waiting on a source it does not own must call this, also when it
+    /// is aborted (keep the header from `poll` for `deinit`).
     pub fn cancelWaits(s: *IoSource, cx_task: *Header) void {
         s.lock.lock();
         defer s.lock.unlock();
@@ -224,8 +236,12 @@ pub const IoSource = struct {
                     .pending => return .pending,
                     .ready => continue,
                 },
-                else => return .{ .ready = e },
+                else => {
+                    s.endWait(cx, &s.read_task);
+                    return .{ .ready = e };
+                },
             };
+            s.endWait(cx, &s.read_task);
             return .{ .ready = n };
         }
     }
@@ -238,8 +254,12 @@ pub const IoSource = struct {
                     .pending => return .pending,
                     .ready => continue,
                 },
-                else => return .{ .ready = e },
+                else => {
+                    s.endWait(cx, &s.write_task);
+                    return .{ .ready = e };
+                },
             };
+            s.endWait(cx, &s.write_task);
             return .{ .ready = n };
         }
     }
@@ -248,14 +268,16 @@ pub const IoSource = struct {
         s.lock.lock();
         defer s.lock.unlock();
         s.ready |= bits;
-        if (bits & READABLE != 0) if (s.read_task) |t| {
-            s.read_task = null;
-            rt.wakeHeader(t);
-        };
-        if (bits & WRITABLE != 0) if (s.write_task) |t| {
-            s.write_task = null;
-            rt.wakeHeader(t);
-        };
+        if (bits & READABLE != 0) wakeSlot(&s.read_task);
+        if (bits & WRITABLE != 0) wakeSlot(&s.write_task);
+    }
+
+    /// Wakes first, then clears the slot: a task that finds it empty may
+    /// finish without the lock.
+    fn wakeSlot(slot: *?*Header) void {
+        const t = slot.* orelse return;
+        rt.wakeHeader(t);
+        @atomicStore(?*Header, slot, null, .release);
     }
 };
 
@@ -300,6 +322,7 @@ const Poller = if (has_kqueue) struct {
     fn init(p: *@This()) !void {
         p.kq = std.c.kqueue();
         if (p.kq < 0) return error.SystemResources;
+        errdefer p.deinit();
         var ev = [1]std.c.Kevent{.{ .ident = user_ident, .filter = std.c.EVFILT.USER, .flags = EV_ADD | EV_CLEAR, .fflags = 0, .data = 0, .udata = 0 }};
         if (std.c.kevent(p.kq, &ev, 1, &ev, 0, null) < 0) return error.SystemResources;
     }
@@ -316,7 +339,18 @@ const Poller = if (has_kqueue) struct {
             .{ .ident = @intCast(s.fd), .filter = std.c.EVFILT.WRITE, .flags = EV_ADD | EV_CLEAR | EV_RECEIPT, .fflags = 0, .data = 0, .udata = @intFromPtr(s) },
         };
         var out: [2]std.c.Kevent = undefined;
-        if (std.c.kevent(p.kq, &ch, 2, &out, 2, null) < 0) return error.SystemResources;
+        const n = std.c.kevent(p.kq, &ch, 2, &out, 2, null);
+        if (n < 0) return error.SystemResources;
+        // EV_RECEIPT reports each change on its own; `data` is its errno.
+        var failed: u8 = 0;
+        for (out[0..@intCast(n)]) |e| if (e.data != 0) {
+            failed |= if (e.filter == std.c.EVFILT.READ) READABLE else WRITABLE;
+        };
+        if (failed == READABLE | WRITABLE) return error.SystemResources;
+        // One direction cannot be watched (a pipe end whose peer is gone):
+        // no event will come, so let the first wait retry the syscall, which
+        // returns the real error.
+        if (failed != 0) s.onEvent(failed);
     }
     fn remove(p: *@This(), s: *IoSource) void {
         var ch = [2]std.c.Kevent{
@@ -355,9 +389,11 @@ const Poller = if (has_kqueue) struct {
         const ep = linux.epoll_create1(linux.EPOLL.CLOEXEC);
         if (linux.errno(ep) != .SUCCESS) return error.SystemResources;
         p.ep = @intCast(ep);
+        errdefer _ = linux.close(p.ep);
         const efd = linux.eventfd(0, linux.EFD.CLOEXEC | linux.EFD.NONBLOCK);
         if (linux.errno(efd) != .SUCCESS) return error.SystemResources;
         p.efd = @intCast(efd);
+        errdefer _ = linux.close(p.efd);
         var ev: linux.epoll_event = .{ .events = linux.EPOLL.IN | linux.EPOLL.ET, .data = .{ .ptr = 0 } };
         if (linux.errno(linux.epoll_ctl(p.ep, linux.EPOLL.CTL_ADD, p.efd, &ev)) != .SUCCESS) return error.SystemResources;
     }
@@ -442,8 +478,9 @@ pub fn Blocking(comptime Ctx: type, comptime Out: type, comptime func: fn (Ctx) 
         }
 
         /// First poll submits `ctx`; ready with the result once a pool thread
-        /// ran `func(ctx)`. A task must not finish while its op is in flight
-        /// (`Runtime.deinit` waits for running ops).
+        /// ran `func(ctx)`. A task must not finish while its op is in flight:
+        /// one that can be aborted calls `cancel` in its `deinit`.
+        /// (`Runtime.deinit` waits for running ops.)
         pub fn poll(self: *Self, cx: *rt.Context, ctx: Ctx) rt.Poll(Out) {
             switch (@atomicLoad(sync.WaitState, &self.op.state, .acquire)) {
                 .done => {
@@ -472,6 +509,16 @@ pub fn Blocking(comptime Ctx: type, comptime Out: type, comptime func: fn (Ctx) 
                 return .{ .ready = self.out };
             };
             return .pending;
+        }
+
+        /// Withdraws the op (call from the task's `deinit`). One that no pool
+        /// thread has started is dropped; for a running one this waits until
+        /// `func` returns, because `func` cannot be interrupted and writes
+        /// into the task. Does nothing when no op is in flight.
+        pub fn cancel(self: *Self) void {
+            if (@atomicLoad(sync.WaitState, &self.op.state, .acquire) == .waiting)
+                self.op.task.?.rt.driver().withdraw(&self.op);
+            self.op.state = .idle;
         }
     };
 }
@@ -559,6 +606,7 @@ pub const Driver = struct {
         try d.poller.init();
         errdefer d.poller.deinit();
         d.last_seq = try d.r.gpa.alloc(u32, d.r.workers.len);
+        errdefer d.r.gpa.free(d.last_seq);
         @memset(d.last_seq, 0);
         // Must exceed `std.options.signal_stack_size` (256 KiB). A smaller
         // stack makes `pthread_create` fail with `error.Unexpected` when the
@@ -590,7 +638,7 @@ pub const Driver = struct {
 
     /// Called by a worker that just started running after a park.
     pub fn workerBusy(d: *Driver) void {
-        if (d.sleeping_forever.load(.monotonic)) {
+        if (d.sleeping_forever.load(.seq_cst)) {
             d.sleeping_forever.store(false, .monotonic);
             d.poke();
         }
@@ -653,15 +701,22 @@ pub const Driver = struct {
         const monitor_ns = d.r.opts.monitor_interval_ns;
         while (!d.stop.load(.acquire)) {
             const next_timer = d.fireTimers();
-            const busy = d.r.workers.len > 1 and d.r.anyWorkerAwake();
+            const monitoring = d.r.workers.len > 1 and monitor_ns > 0;
+            var busy = monitoring and d.r.anyWorkerAwake();
+            if (monitoring and !busy and next_timer == null) {
+                // Announce the sleep, then look again: a worker that woke
+                // between the two would not know that it has to poke.
+                d.sleeping_forever.store(true, .seq_cst);
+                busy = d.r.anyWorkerAwake();
+                if (busy) d.sleeping_forever.store(false, .monotonic);
+            }
             var timeout = next_timer;
-            if (busy and monitor_ns > 0) timeout = if (timeout) |t| @min(t, monitor_ns) else monitor_ns;
-            d.sleeping_forever.store(timeout == null, .monotonic);
+            if (busy) timeout = if (timeout) |t| @min(t, monitor_ns) else monitor_ns;
             _ = d.gen.fetchAdd(1, .acq_rel); // odd: may dispatch
             d.poller.wait(timeout);
             _ = d.gen.fetchAdd(1, .acq_rel); // even
             d.sleeping_forever.store(false, .monotonic);
-            if (busy and monitor_ns > 0) d.monitor();
+            if (busy) d.monitor();
         }
     }
 
@@ -715,6 +770,32 @@ pub const Driver = struct {
         d.r.io.futexWake(u32, &d.pool_word.raw, 1);
     }
 
+    /// Takes back an op that is in flight (see `Blocking.cancel`).
+    fn withdraw(d: *Driver, op: *Op) void {
+        d.pool_lock.lock();
+        var prev: ?*Op = null;
+        var it = d.pool_head;
+        while (it) |o| : ({
+            prev = o;
+            it = o.next;
+        }) if (o == op) {
+            if (prev) |p| p.next = o.next else d.pool_head = o.next;
+            if (d.pool_tail == o) d.pool_tail = prev;
+            d.pool_queued -= 1;
+            d.pool_lock.unlock();
+            _ = d.pool_inflight.fetchSub(1, .acq_rel);
+            return;
+        };
+        // Running (or just done): the pool thread publishes `.done` last.
+        var rounds: u32 = 0;
+        while (op.state != .done) : (rounds +|= 1) {
+            d.pool_lock.unlock();
+            if (rounds < 64) std.Thread.yield() catch {} else d.r.io.sleep(.fromMilliseconds(1), .awake) catch {};
+            d.pool_lock.lock();
+        }
+        d.pool_lock.unlock();
+    }
+
     fn poolMain(d: *Driver) void {
         while (true) {
             d.pool_lock.lock();
@@ -745,3 +826,12 @@ pub const Driver = struct {
         }
     }
 };
+
+test "IoSource: an fd that cannot be watched is an error, not a wait forever" {
+    if (!reactor_available) return error.SkipZigTest;
+    var r: rt.Runtime = undefined;
+    try r.init(std.testing.allocator, std.testing.io, .{ .workers = 1 });
+    defer r.deinit();
+    var s: IoSource = .{ .fd = 1 << 19, .rt = &r }; // not open
+    try std.testing.expectError(error.SystemResources, r.driver().add(&s));
+}

@@ -26,9 +26,10 @@ pub fn LocalQueue(comptime Node: type) type {
         head: std.atomic.Value(u64) align(std.atomic.cache_line) = .init(0),
         /// Published tail (what thieves see).
         tail: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
-        /// Real tail. Written by the owner only. Monotonic (not release) so a
-        /// push is a plain store; `publishRemote` may still observe it after
-        /// the driver has started.
+        /// Real tail. Written by the owner only, with release order:
+        /// `publishRemote` runs on another thread and hands these tasks to
+        /// thieves, which must see the slots and the task frames (a plain
+        /// store on x86, `stlr` on ARM).
         ptail: std.atomic.Value(u32) align(std.atomic.cache_line) = .init(0),
         /// Owner-only: a lower bound of `steal`.
         cached_steal: u32 = 0,
@@ -48,7 +49,10 @@ pub fn LocalQueue(comptime Node: type) type {
         pub fn len(q: *const Self) u32 {
             const h = q.head.load(.seq_cst);
             const t = q.tail.load(.seq_cst);
-            return t -% realOf(h);
+            // The owner pops unpublished tasks too, which moves `real` past
+            // the published tail until the next `publish`: that is empty.
+            const n: i32 = @bitCast(t -% realOf(h));
+            return @intCast(@max(n, 0));
         }
 
         /// Other threads: whether there is anything to steal.
@@ -77,7 +81,7 @@ pub fn LocalQueue(comptime Node: type) type {
         /// a long poll. Never moves `tail` backwards, so it may race with
         /// the owner's own `publish`. Returns true if it published anything.
         pub fn publishRemote(q: *Self) bool {
-            const p = q.ptail.load(.monotonic);
+            const p = q.ptail.load(.acquire);
             var t = q.tail.load(.monotonic);
             while (@as(i32, @bitCast(p -% t)) > 0) {
                 t = q.tail.cmpxchgWeak(t, p, .seq_cst, .monotonic) orelse return true;
@@ -93,7 +97,7 @@ pub fn LocalQueue(comptime Node: type) type {
             if (t -% q.cached_steal < capacity) {
                 @branchHint(.likely);
                 q.buf[t & mask].store(n, .monotonic);
-                q.ptail.store(t +% 1, .monotonic);
+                q.ptail.store(t +% 1, .release);
                 return;
             }
             while (true) {
@@ -103,7 +107,7 @@ pub fn LocalQueue(comptime Node: type) type {
                 q.cached_steal = steal;
                 if (t -% steal < capacity) {
                     q.buf[t & mask].store(n, .monotonic);
-                    q.ptail.store(t +% 1, .monotonic);
+                    q.ptail.store(t +% 1, .release);
                     return;
                 }
                 q.publish();
@@ -195,7 +199,7 @@ pub fn LocalQueue(comptime Node: type) type {
             n -= 1;
             const ret = dst.buf[(dst_tail +% n) & mask].load(.monotonic);
             if (n > 0) {
-                dst.ptail.store(dst_tail +% n, .monotonic);
+                dst.ptail.store(dst_tail +% n, .release);
                 dst.publish();
             }
             return ret;
@@ -295,4 +299,18 @@ test "LocalQueue concurrent push/pop/steal loses nothing" {
     s.done.store(true, .release);
     for (th) |t| t.join();
     try testing.expectEqual(@as(usize, N), own + s.count.load(.monotonic) + s.overflowed.load(.monotonic));
+}
+
+test "LocalQueue: popping an unpublished task leaves the queue empty for others" {
+    var q: LocalQueue(TNode) = .{};
+    var nodes: [2]TNode = .{ .{ .id = 0 }, .{ .id = 1 } };
+    var sink: Sink = .{};
+    for (&nodes) |*n| q.push(n, &sink, Sink.overflow);
+    _ = q.pop().?;
+    // The head is now past the published tail. Idle workers would take a
+    // wrapped length for work to steal and never park.
+    try testing.expect(q.isEmpty());
+    try testing.expectEqual(@as(u32, 0), q.len());
+    q.publish();
+    try testing.expectEqual(@as(u32, 1), q.len());
 }

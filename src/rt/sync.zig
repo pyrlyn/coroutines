@@ -4,8 +4,12 @@
 //! Waiters are intrusive: the task keeps a `Waiter` in its own struct and
 //! passes it on every poll, so waiting allocates nothing. A task that may be
 //! aborted while waiting must call `cancel*` for its waiter in `deinit`.
-//! Wake-ups happen under the primitive's lock, which is what keeps a woken
-//! task alive until the waker is done with it.
+//!
+//! A waker takes the waiter off its list under the primitive's lock, lets go
+//! of the lock, and only then wakes the task and publishes the result in the
+//! waiter. A wait that ended therefore touches nothing but the waiter: the
+//! task may free the primitive if it owns it, and does not care if the waker
+//! has freed it.
 const std = @import("std");
 const rt = @import("../rt.zig");
 const Context = rt.Context;
@@ -71,19 +75,56 @@ fn List(comptime Node: type) type {
     };
 }
 
-pub const WaitState = enum(u8) { idle, waiting, done, closed };
+/// `waking`: off the list, and the waker is about to publish `done` or
+/// `closed`. Seen for a few instructions, by a task that polls or cancels for
+/// another reason at that very moment.
+pub const WaitState = enum(u8) { idle, waiting, waking, done, closed };
 
-/// Completes a waiter that was just unlinked (under the lock): wake the task
+/// Marks a waiter that was just taken off its list (under the lock).
+inline fn claim(w: anytype) void {
+    @atomicStore(WaitState, &w.state, .waking, .monotonic);
+}
+
+/// Completes a claimed waiter, after the lock was released: wake the task
 /// first, then publish the state. Once the state is published the task may
-/// finish without the lock, so the waiter must not be touched afterwards.
-fn finish(w: anytype, state: WaitState) void {
+/// finish, so nothing may be touched afterwards. Until then it waits in
+/// `outcome`, which is what keeps it alive for the waker.
+inline fn finish(w: anytype, state: WaitState) void {
     rt.wakeHeader(w.task.?);
     @atomicStore(WaitState, &w.state, state, .release);
 }
 
-/// Lock-free check of a waiter that has been completed.
-inline fn finished(w: anytype) WaitState {
-    return @atomicLoad(WaitState, &w.state, .acquire);
+/// The state of the calling task's own waiter; never `waking`. Needs no lock:
+/// a task that still reads `waiting` is notified by the wake that follows.
+inline fn outcome(w: anytype) WaitState {
+    const s = @atomicLoad(WaitState, &w.state, .acquire);
+    return if (s == .waking) outcomeSlow(&w.state) else s;
+}
+fn outcomeSlow(state: *const WaitState) WaitState {
+    @branchHint(.cold);
+    var rounds: u32 = 0;
+    while (true) : (rounds +|= 1) {
+        const s = @atomicLoad(WaitState, state, .acquire);
+        if (s != .waking) return s;
+        if (rounds < 256) std.atomic.spinLoopHint() else std.Thread.yield() catch {};
+    }
+}
+
+/// Ends the calling task's wait, whatever became of it, and resets the
+/// waiter. Returns `waiting` if it was still on `list` (and took it off).
+fn withdraw(lock: *SpinLock, list: anytype, w: anytype) WaitState {
+    if (outcome(w) == .waiting) {
+        lock.lock();
+        defer lock.unlock();
+        if (@atomicLoad(WaitState, &w.state, .monotonic) == .waiting) {
+            list.remove(w);
+            w.state = .idle;
+            return .waiting;
+        }
+    }
+    const s = outcome(w);
+    w.state = .idle;
+    return s;
 }
 
 /// Bounded multi-producer multi-consumer channel. `buf` is caller storage;
@@ -124,7 +165,7 @@ pub fn Channel(comptime T: type) type {
         /// Sends `v`. While `.pending`, poll again with the same waiter (the
         /// value is already stored in it; `v` is ignored).
         pub fn send(c: *Self, cx: *Context, w: *SendWaiter, v: T) Poll(error{Closed}!void) {
-            switch (finished(w)) {
+            switch (outcome(w)) {
                 .done => {
                     w.state = .idle;
                     return .{ .ready = {} };
@@ -132,25 +173,17 @@ pub fn Channel(comptime T: type) type {
                 .closed => {
                     w.state = .idle;
                     return .{ .ready = error.Closed };
-                },
-                else => {},
-            }
-            c.lock.lock();
-            defer c.lock.unlock();
-            switch (w.state) {
-                .done => {
-                    w.state = .idle;
-                    return .{ .ready = {} };
                 },
                 .waiting => return .pending,
-                .closed => {
-                    w.state = .idle;
-                    return .{ .ready = error.Closed };
-                },
-                .idle => {},
+                .idle, .waking => {},
             }
-            if (c.closed) return .{ .ready = error.Closed };
-            if (c.pushLocked(v)) return .{ .ready = {} };
+            c.lock.lock();
+            if (c.closed) {
+                c.lock.unlock();
+                return .{ .ready = error.Closed };
+            }
+            if (c.pushAndUnlock(v)) return .{ .ready = {} };
+            defer c.lock.unlock();
             w.value = v;
             w.task = cx.header;
             w.state = .waiting;
@@ -160,7 +193,7 @@ pub fn Channel(comptime T: type) type {
 
         /// Receives a value; `null` once the channel is closed and drained.
         pub fn recv(c: *Self, cx: *Context, w: *RecvWaiter) Poll(?T) {
-            switch (finished(w)) {
+            switch (outcome(w)) {
                 .done => {
                     w.state = .idle;
                     return .{ .ready = w.value };
@@ -168,24 +201,13 @@ pub fn Channel(comptime T: type) type {
                 .closed => {
                     w.state = .idle;
                     return .{ .ready = null };
-                },
-                else => {},
-            }
-            c.lock.lock();
-            defer c.lock.unlock();
-            switch (w.state) {
-                .done => {
-                    w.state = .idle;
-                    return .{ .ready = w.value };
                 },
                 .waiting => return .pending,
-                .closed => {
-                    w.state = .idle;
-                    return .{ .ready = null };
-                },
-                .idle => {},
+                .idle, .waking => {},
             }
-            if (c.popLocked()) |v| return .{ .ready = v };
+            c.lock.lock();
+            if (c.popAndUnlock()) |v| return .{ .ready = v };
+            defer c.lock.unlock();
             if (c.closed) return .{ .ready = null };
             w.task = cx.header;
             w.state = .waiting;
@@ -204,19 +226,11 @@ pub fn Channel(comptime T: type) type {
                 .pending => {},
             }
             if (t.sleepUntil(cx, deadline) == .pending) return .pending;
-            c.lock.lock();
-            defer c.lock.unlock();
-            const st = w.state;
-            w.state = .idle;
             return .{
-                .ready = switch (st) {
-                    .waiting => blk: {
-                        c.receivers.remove(w);
-                        break :blk error.Timeout;
-                    },
+                .ready = switch (withdraw(&c.lock, &c.receivers, w)) {
                     .done => w.value, // delivered just in time
                     .closed => null,
-                    .idle => error.Timeout,
+                    .waiting, .waking, .idle => error.Timeout,
                 },
             };
         }
@@ -232,119 +246,119 @@ pub fn Channel(comptime T: type) type {
                 .pending => {},
             }
             if (t.sleepUntil(cx, deadline) == .pending) return .pending;
-            c.lock.lock();
-            defer c.lock.unlock();
-            const st = w.state;
-            w.state = .idle;
-            return .{ .ready = switch (st) {
-                .waiting => blk: {
-                    c.senders.remove(w);
-                    break :blk error.Timeout;
-                },
+            return .{ .ready = switch (withdraw(&c.lock, &c.senders, w)) {
                 .done => {},
                 .closed => error.Closed,
-                .idle => error.Timeout,
+                .waiting, .waking, .idle => error.Timeout,
             } };
         }
 
         /// Never waits. `error.Full` when there is neither room nor a receiver.
         pub fn trySend(c: *Self, v: T) error{ Closed, Full }!void {
             c.lock.lock();
+            if (!c.closed and c.pushAndUnlock(v)) return;
             defer c.lock.unlock();
-            if (c.closed) return error.Closed;
-            if (!c.pushLocked(v)) return error.Full;
+            return if (c.closed) error.Closed else error.Full;
         }
 
         /// Never waits. `error.Empty` or `error.Closed` (closed and drained).
         pub fn tryRecv(c: *Self) error{ Closed, Empty }!T {
             c.lock.lock();
+            if (c.popAndUnlock()) |v| return v;
             defer c.lock.unlock();
-            if (c.popLocked()) |v| return v;
             return if (c.closed) error.Closed else error.Empty;
         }
 
-        fn pushLocked(c: *Self, v: T) bool {
+        /// Hands `v` to a waiting receiver.
+        fn handOver(c: *Self, r: *RecvWaiter, v: T) void {
+            r.value = v;
+            claim(r);
+            c.lock.unlock();
+            finish(r, .done);
+        }
+
+        /// Called with the lock held. True: `v` was taken and the lock is
+        /// released. False: no room, and the lock is still held.
+        fn pushAndUnlock(c: *Self, v: T) bool {
             if (c.receivers.popFront()) |r| {
-                r.value = v;
-                finish(r, .done);
+                c.handOver(r, v);
                 return true;
             }
             if (c.len < c.buf.len) {
                 c.buf[(c.head + c.len) % c.buf.len] = v;
                 c.len += 1;
+                c.lock.unlock();
                 return true;
             }
             return false;
         }
 
-        fn popLocked(c: *Self) ?T {
+        /// Called with the lock held. A value: the lock is released. `null`:
+        /// nothing to take, and the lock is still held.
+        fn popAndUnlock(c: *Self) ?T {
+            const s = c.senders.popFront();
+            var v: T = undefined;
             if (c.len > 0) {
-                const v = c.buf[c.head];
+                v = c.buf[c.head];
                 c.head = (c.head + 1) % c.buf.len;
-                c.len -= 1;
-                if (c.senders.popFront()) |s| {
-                    c.buf[(c.head + c.len) % c.buf.len] = s.value;
-                    c.len += 1;
-                    finish(s, .done);
-                }
-                return v;
+                if (s) |w| {
+                    c.buf[(c.head + c.len - 1) % c.buf.len] = w.value;
+                } else c.len -= 1;
+            } else {
+                v = (s orelse return null).value; // rendezvous
             }
-            if (c.senders.popFront()) |s| { // rendezvous
-                const v = s.value;
-                finish(s, .done);
-                return v;
-            }
-            return null;
+            if (s) |w| claim(w);
+            c.lock.unlock();
+            if (s) |w| finish(w, .done);
+            return v;
         }
 
         /// Wakes every waiter: receivers get `null` after the buffer drains,
         /// senders get `error.Closed`.
         pub fn close(c: *Self) void {
             c.lock.lock();
-            defer c.lock.unlock();
             c.closed = true;
-            while (c.receivers.popFront()) |r| {
-                finish(r, .closed);
-            }
-            while (c.senders.popFront()) |s| {
-                finish(s, .closed);
+            const receivers = c.receivers.head;
+            const senders = c.senders.head;
+            c.receivers = .{};
+            c.senders = .{};
+            claimAll(receivers);
+            claimAll(senders);
+            c.lock.unlock();
+            closeAll(receivers);
+            closeAll(senders);
+        }
+        fn claimAll(first: anytype) void {
+            var it = first;
+            while (it) |w| : (it = w.next) claim(w);
+        }
+        fn closeAll(first: anytype) void {
+            var it = first;
+            while (it) |w| {
+                it = w.next; // `w` may be gone once it is finished
+                finish(w, .closed);
             }
         }
 
         /// Withdraws a waiting receiver (call from the task's `deinit`). A
-        /// value already handed to it is put back at the front.
+        /// value already handed to it goes to the next receiver or back to
+        /// the front of the buffer. If the buffer is full by then (always so
+        /// for a rendezvous channel) the value is dropped.
         pub fn cancelRecv(c: *Self, w: *RecvWaiter) void {
+            if (withdraw(&c.lock, &c.receivers, w) != .done) return;
             c.lock.lock();
+            if (c.receivers.popFront()) |r| return c.handOver(r, w.value);
             defer c.lock.unlock();
-            switch (w.state) {
-                .waiting => c.receivers.remove(w),
-                .done => _ = c.pushFrontLocked(w.value),
-                else => {},
+            if (c.len < c.buf.len) {
+                c.head = (c.head + c.buf.len - 1) % c.buf.len;
+                c.buf[c.head] = w.value;
+                c.len += 1;
             }
-            w.state = .idle;
         }
 
         /// Withdraws a waiting sender; its value is not sent.
         pub fn cancelSend(c: *Self, w: *SendWaiter) void {
-            c.lock.lock();
-            defer c.lock.unlock();
-            if (w.state == .waiting) c.senders.remove(w);
-            w.state = .idle;
-        }
-
-        fn pushFrontLocked(c: *Self, v: T) bool {
-            if (c.receivers.popFront()) |r| {
-                r.value = v;
-                finish(r, .done);
-                return true;
-            }
-            if (c.len < c.buf.len) {
-                c.head = (c.head + c.buf.len - 1) % c.buf.len;
-                c.buf[c.head] = v;
-                c.len += 1;
-                return true;
-            }
-            return false; // full: the value is dropped
+            _ = withdraw(&c.lock, &c.senders, w);
         }
     };
 }
@@ -369,20 +383,16 @@ pub const Semaphore = struct {
     }
 
     pub fn acquire(s: *Semaphore, cx: *Context, w: *Waiter) Poll(void) {
-        if (finished(w) == .done) {
-            w.state = .idle;
-            return .{ .ready = {} };
-        }
-        s.lock.lock();
-        defer s.lock.unlock();
-        switch (w.state) {
+        switch (outcome(w)) {
             .done => {
                 w.state = .idle;
                 return .{ .ready = {} };
             },
             .waiting => return .pending,
-            else => {},
+            .idle, .waking, .closed => {},
         }
+        s.lock.lock();
+        defer s.lock.unlock();
         if (s.waiters.head == null and s.permits > 0) {
             s.permits -= 1;
             return .{ .ready = {} };
@@ -400,15 +410,7 @@ pub const Semaphore = struct {
             return .{ .ready = {} };
         }
         if (t.sleepUntil(cx, deadline) == .pending) return .pending;
-        s.lock.lock();
-        defer s.lock.unlock();
-        const st = w.state;
-        w.state = .idle;
-        if (st == .waiting) {
-            s.waiters.remove(w);
-            return .{ .ready = error.Timeout };
-        }
-        return .{ .ready = if (st == .done) {} else error.Timeout };
+        return .{ .ready = if (withdraw(&s.lock, &s.waiters, w) == .done) {} else error.Timeout };
     }
 
     pub fn tryAcquire(s: *Semaphore) bool {
@@ -423,27 +425,20 @@ pub const Semaphore = struct {
 
     pub fn release(s: *Semaphore) void {
         s.lock.lock();
-        defer s.lock.unlock();
-        s.releaseLocked();
-    }
-
-    fn releaseLocked(s: *Semaphore) void {
-        if (s.waiters.popFront()) |w| {
-            finish(w, .done);
-        } else s.permits += 1;
+        const w = s.waiters.popFront() orelse {
+            s.permits += 1;
+            s.lock.unlock();
+            return;
+        };
+        claim(w);
+        s.lock.unlock();
+        finish(w, .done);
     }
 
     /// Withdraws a waiter (call from `deinit`); a permit already granted to
     /// it is passed on.
     pub fn cancel(s: *Semaphore, w: *Waiter) void {
-        s.lock.lock();
-        defer s.lock.unlock();
-        switch (w.state) {
-            .waiting => s.waiters.remove(w),
-            .done => s.releaseLocked(),
-            else => {},
-        }
-        w.state = .idle;
+        if (withdraw(&s.lock, &s.waiters, w) == .done) s.release();
     }
 
     pub fn available(s: *Semaphore) usize {
