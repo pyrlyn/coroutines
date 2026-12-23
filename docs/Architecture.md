@@ -1,20 +1,20 @@
 ---
 title: Architecture
 tags:
-  - coroutines
+  - spindle
   - architecture
 ---
 
 # Architecture
 
-The package is one Zig module, `coroutines`, whose root file
+The package is one Zig module, `spindle`, whose root file
 [`src/root.zig`](../src/root.zig) re-exports four independent modules. They do not build on
 each other, with one exception: the `evented` runtime hands out an `Io`, so the helpers of
 `io` run on it too (the `evented` tests do this).
 
 ```mermaid
 flowchart TD
-    root["src/root.zig<br/>module coroutines"]
+    root["src/root.zig<br/>module spindle"]
     sm["state_machine<br/>step-based tasks"]
     io["io<br/>helpers on std.Io"]
     ev["evented<br/>fibers on an evented Io"]

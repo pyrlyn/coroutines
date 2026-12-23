@@ -1,12 +1,12 @@
-<h1><picture><source media="(prefers-color-scheme: dark)" srcset="brand/logo-dark.svg"><img src="brand/logo.svg" width="32" height="32" alt="" align="absmiddle"></picture> coroutines</h1>
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="brand/logo-dark.svg"><img src="brand/logo.svg" width="32" height="32" alt="" align="absmiddle"></picture> spindle</h1>
 
 Two coroutine flavours for Zig 0.17.1, plus an evented runtime. Standard library only, no third-party dependencies; `src/vendor/` holds patched copies of two std files.
 
 | module | what a coroutine is | switch | memory per task | parallelism |
 |---|---|---|---|---|
-| `coroutines.state_machine` | a struct with a state field and `pub fn step(*T) Step` (`.yield` / `.done`) | a function return + call | `@sizeOf(T)`, caller-provided storage, 0 allocations | `runParallel`: N OS threads, lock-free chunked work queue |
-| `coroutines.io` | a function run through `std.Io` (`Io.Group`, `Io.Queue`) | whatever the `Io` does (thread handoff for `std.Io.Threaded`) | one allocation per task in `std.Io.Threaded` (64 B measured) | the `Io` thread pool |
-| `coroutines.rt` | a struct with `Output` and `pub fn poll(*T, *rt.Context) rt.Poll(Output)`; waits (join, channel, semaphore) without a thread | a function return + call; wake-ups go to the worker's LIFO slot | one pooled 64 B+ frame, 0 allocations in steady state | own work-stealing pool (see [docs/rt.md](docs/rt.md)) |
+| `spindle.state_machine` | a struct with a state field and `pub fn step(*T) Step` (`.yield` / `.done`) | a function return + call | `@sizeOf(T)`, caller-provided storage, 0 allocations | `runParallel`: N OS threads, lock-free chunked work queue |
+| `spindle.io` | a function run through `std.Io` (`Io.Group`, `Io.Queue`) | whatever the `Io` does (thread handoff for `std.Io.Threaded`) | one allocation per task in `std.Io.Threaded` (64 B measured) | the `Io` thread pool |
+| `spindle.rt` | a struct with `Output` and `pub fn poll(*T, *rt.Context) rt.Poll(Output)`; waits (join, channel, semaphore) without a thread | a function return + call; wake-ups go to the worker's LIFO slot | one pooled 64 B+ frame, 0 allocations in steady state | own work-stealing pool (see [docs/rt.md](docs/rt.md)) |
 
 ## Using in your project
 
@@ -15,23 +15,23 @@ Requires Zig 0.17.1. No dependencies besides the standard library.
 1. Add the package:
 
    ```sh
-   zig fetch --save git+https://github.com/pyrlyn/coroutines
+   zig fetch --save git+https://github.com/pyrlyn/spindle
    ```
 
-   Pin a commit with `git+https://github.com/pyrlyn/coroutines#<commit>` if you want a fixed revision.
+   Pin a commit with `git+https://github.com/pyrlyn/spindle#<commit>` if you want a fixed revision.
 
 2. Import the module in `build.zig`:
 
    ```zig
-   const coroutines = b.dependency("coroutines", .{ .target = target, .optimize = optimize });
-   exe.root_module.addImport("coroutines", coroutines.module("coroutines"));
+   const spindle = b.dependency("spindle", .{ .target = target, .optimize = optimize });
+   exe.root_module.addImport("spindle", spindle.module("spindle"));
    ```
 
 3. Use it:
 
    ```zig
    const std = @import("std");
-   const coro = @import("coroutines");
+   const coro = @import("spindle");
 
    const Countdown = struct {
        left: u32,

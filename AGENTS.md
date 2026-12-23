@@ -4,7 +4,7 @@ If an AGENTS.md or CLAUDE.md exists higher in the tree, follow it too; on confli
 
 ## What this repo is
 
-`coroutines` is a Zig 0.17.1 package with four coroutine modules: `state_machine` (stackless
+`spindle` is a Zig 0.17.1 package with four coroutine modules: `state_machine` (stackless
 step-based tasks), `io` (helpers on `std.Io`), `evented` (fibers on an evented `std.Io`) and
 `rt` (a work-stealing runtime for stackless tasks that can wait). It uses only the standard
 library; `src/vendor/` holds patched copies of two standard library files. `zig build test`

@@ -14,10 +14,10 @@ behind `std.Io`:
 `Uring.zig` and `Dispatch.zig` here are the 0.17.1 files with the minimal patches
 in `*.patch`. The patches remove the `net_accept` switch prongs, which referred to an
 operation that no longer exists. `Uring.zig` also imports `std` as a module
-instead of `../std.zig`, and fixes one runtime bug (below). Nothing else is changed. `coroutines.evented` uses these
+instead of `../std.zig`, and fixes one runtime bug (below). Nothing else is changed. `spindle.evented` uses these
 files only when built with Zig 0.17.1. Drop them once upstream compiles again.
 
-Known upstream runtime bugs in `Dispatch.zig` (macOS); `coroutines.evented` works
+Known upstream runtime bugs in `Dispatch.zig` (macOS); `spindle.evented` works
 around the first two:
 
 1. `deinit` does not wait for finished fibers to be destroyed. The destroy runs later

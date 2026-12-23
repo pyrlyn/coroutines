@@ -1,4 +1,4 @@
-//! coroutines — two coroutine flavours for Zig 0.17, std only.
+//! spindle — two coroutine flavours for Zig 0.17, std only.
 //!
 //! Public API (see docs/API.md):
 //!

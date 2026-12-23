@@ -1,11 +1,11 @@
 ---
 title: "rt: work-stealing runtime for stackless tasks"
 tags:
-  - coroutines
+  - spindle
   - architecture
 ---
 
-# `coroutines.rt` — work-stealing runtime for stackless tasks
+# `spindle.rt` — work-stealing runtime for stackless tasks
 
 `rt` is the library's own scheduler. Tasks are stackless state machines that
 can **wait without holding a thread**: a task that waits for a join, a channel
@@ -18,7 +18,7 @@ on every OS and does not depend on `Io.Evented`.
 A task is any struct with an `Output` type and a `poll` function:
 
 ```zig
-const rt = @import("coroutines").rt;
+const rt = @import("spindle").rt;
 
 const Double = struct {
     pub const Output = u64;
@@ -172,7 +172,7 @@ context struct, not in a local variable.
 
 A stackful mode (one stack per task, `await` anywhere) would need a stack per
 task (KiBs instead of a 64 B frame) and a context switch per wait, so it is
-not offered. `coroutines.evented` already gives that model on `Io.Evented`.
+not offered. `spindle.evented` already gives that model on `Io.Evented`.
 
 `Race(A, B)` polls both tasks in the same task. They share one waker, so
 nothing extra is spawned. The loser's `deinit` runs as soon as the winner is

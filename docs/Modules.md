@@ -1,13 +1,13 @@
 ---
 title: Modules
 tags:
-  - coroutines
+  - spindle
   - module
 ---
 
 # Modules
 
-All library code is in [`src/`](../src). The package exposes one module, `coroutines`,
+All library code is in [`src/`](../src). The package exposes one module, `spindle`,
 rooted at [`src/root.zig`](../src/root.zig).
 
 ## `state_machine`

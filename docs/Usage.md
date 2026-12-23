@@ -1,7 +1,7 @@
 ---
 title: Usage
 tags:
-  - coroutines
+  - spindle
   - guide
 ---
 
@@ -12,17 +12,17 @@ tags:
 Zig 0.17.1 is required.
 
 ```sh
-zig fetch --save git+https://github.com/pyrlyn/coroutines
+zig fetch --save git+https://github.com/pyrlyn/spindle
 ```
 
 Then import the module in `build.zig`:
 
 ```zig
-const coroutines = b.dependency("coroutines", .{ .target = target, .optimize = optimize });
-exe.root_module.addImport("coroutines", coroutines.module("coroutines"));
+const spindle = b.dependency("spindle", .{ .target = target, .optimize = optimize });
+exe.root_module.addImport("spindle", spindle.module("spindle"));
 ```
 
-In code: `const coro = @import("coroutines");`.
+In code: `const coro = @import("spindle");`.
 
 ## Choosing a module
 
@@ -129,5 +129,5 @@ The `evented` section of [[design]] lists the caveats, and [[API]] the full surf
 There are no configuration files or environment variables for the library. Behaviour is
 set through option structs: `ParallelOptions`, `PoolOptions` and `RunOptions` in
 `state_machine`, `rt.Options`, and `evented.Runtime.Options`. One comptime switch exists:
-`pub const coroutines_evented_allow_optimized = true` in the root source file enables
+`pub const spindle_evented_allow_optimized = true` in the root source file enables
 `evented` in optimized builds despite the upstream fiber bug.

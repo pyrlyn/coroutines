@@ -1,7 +1,7 @@
 .{
-    .name = .coroutines,
+    .name = .spindle,
     .version = "0.1.0",
     .minimum_zig_version = "0.17.0",
-    .fingerprint = 0x4b57082b3080e685,
+    .fingerprint = 0xbf5b5f853080e685,
     .paths = .{ "build.zig", "build.zig.zon", "src", "README.md" },
 }

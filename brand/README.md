@@ -1,6 +1,6 @@
-# coroutines logo
+# spindle logo
 
-![coroutines logo preview](preview.png)
+![spindle logo preview](preview.png)
 
 Two half rings passing control back and forth: one coroutine **yields** where the other **resumes**. Together they almost close a circle, the scheduler loop.
 

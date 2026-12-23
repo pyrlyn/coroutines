@@ -4,7 +4,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
-    const mod = b.addModule("coroutines", .{
+    const mod = b.addModule("spindle", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
@@ -22,7 +22,7 @@ pub fn build(b: *std.Build) void {
         .optimize = bench_optimize,
         .link_libc = target.result.os.tag != .windows,
     });
-    bench_mod.addImport("coroutines", b.createModule(.{
+    bench_mod.addImport("spindle", b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = bench_optimize,
@@ -39,7 +39,7 @@ pub fn build(b: *std.Build) void {
         .optimize = .ReleaseFast,
         .link_libc = target.result.os.tag != .windows,
     });
-    bench_rt_mod.addImport("coroutines", b.createModule(.{
+    bench_rt_mod.addImport("spindle", b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = .ReleaseFast,
