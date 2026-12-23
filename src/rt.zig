@@ -137,14 +137,14 @@ pub fn wakeHeader(h: *Header) void {
     std.debug.assert(s != FREE);
     while (true) {
         if (s & COMPLETE != 0) return;
-        if (s & RUNNING != 0) {
-            if (s & NOTIFIED != 0) return;
-            s = h.state.cmpxchgWeak(s, s | NOTIFIED, .acq_rel, .acquire) orelse return;
-            continue;
-        }
-        if (s & SCHEDULED != 0) return;
-        s = h.state.cmpxchgWeak(s, s | SCHEDULED, .acq_rel, .acquire) orelse {
-            h.rt.schedule(h, .wake);
+        const running = s & RUNNING != 0;
+        const next = s | if (running) NOTIFIED else SCHEDULED;
+        // Also when the bit is set already: a plain load could be ordered
+        // before the caller's writes, and the poll that is about to start
+        // would miss them. The read-modify-write either comes before the
+        // worker's (which then sees the writes) or fails and looks again.
+        s = h.state.cmpxchgWeak(s, next, .acq_rel, .acquire) orelse {
+            if (next != s and !running) h.rt.schedule(h, .wake);
             return;
         };
     }

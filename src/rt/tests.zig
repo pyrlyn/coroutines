@@ -1592,3 +1592,78 @@ test "blocking pool: abort waits for a running op and drops a queued one" {
     }
     try testing.expectEqual(@as(usize, 0), r.driver().pool_inflight.load(.acquire));
 }
+
+test "waker: a wake that finds the task already queued still publishes its data" {
+    // In each round one thread wakes the task for no reason and another
+    // publishes a number and wakes it. The second wake may find the task still
+    // queued by the first; the poll that follows must then see the number.
+    const Shared = struct {
+        round: std.atomic.Value(u32) = .init(0),
+        noise_round: std.atomic.Value(u32) = .init(0),
+        published: std.atomic.Value(u32) = .init(0),
+        seen: std.atomic.Value(u32) = .init(0),
+        waker: ?rt.Waker = null,
+        ready: std.atomic.Value(bool) = .init(false),
+        const last = std.math.maxInt(u32);
+        fn noise(s: *@This()) void {
+            var v: u32 = 0;
+            while (true) {
+                while (s.round.load(.acquire) == v) std.atomic.spinLoopHint();
+                v = s.round.load(.acquire);
+                if (v == last) return;
+                s.waker.?.wakeByRef();
+                s.noise_round.store(v, .release);
+            }
+        }
+    };
+    const T = struct {
+        pub const Output = void;
+        s: *Shared,
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            const s = self.s;
+            const v = s.published.load(.acquire);
+            if (s.waker == null) {
+                s.waker = cx.waker();
+                s.ready.store(true, .release);
+            }
+            s.seen.store(v, .release);
+            return if (v == Shared.last) .{ .ready = {} } else .pending;
+        }
+    };
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 1 });
+    defer r.deinit();
+    var s: Shared = .{};
+    var h = try r.spawn(T, .{ .s = &s });
+    while (!s.ready.load(.acquire)) std.Thread.yield() catch {};
+    const noise = try std.Thread.spawn(.{}, Shared.noise, .{&s});
+    var prng: std.Random.DefaultPrng = .init(1);
+    const start = r.now();
+    var v: u32 = 0;
+    var lost = false;
+    while (r.now() - start < 300 * ms and !lost) {
+        v += 1;
+        const delay = prng.random().uintLessThan(u32, 400);
+        s.round.store(v, .release);
+        for (0..delay) |_| std.atomic.spinLoopHint();
+        s.published.store(v, .release);
+        s.waker.?.wakeByRef();
+        const t0 = r.now();
+        while (s.seen.load(.acquire) != v or s.noise_round.load(.acquire) != v) {
+            std.atomic.spinLoopHint();
+            // The task is idle and nobody is going to wake it again.
+            if (r.now() - t0 > 500 * ms) {
+                lost = true;
+                break;
+            }
+        }
+    }
+    s.round.store(Shared.last, .release);
+    noise.join();
+    s.published.store(Shared.last, .release);
+    s.waker.?.wakeByRef();
+    while (!h.isFinished()) std.Thread.yield() catch {};
+    h.deinit();
+    s.waker.?.deinit();
+    try testing.expect(!lost);
+}
