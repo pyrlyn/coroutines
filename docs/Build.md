@@ -66,13 +66,15 @@ See [[benchmarks]] for the recorded results.
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on pushes to `main`, on pull
-requests and on manual dispatch:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on pushes to `main`, on manual
+dispatch, and once per pull request, when it is opened or marked ready for review. Drafts and
+later pushes start nothing; comment `/ci` or `run ci` on the pull request to run it for the last
+commit. A failed job cancels the rest of the run.
 
-1. `test (ubuntu-latest)`: `zig build test --summary all`.
-2. `test (windows-latest)` and `test (macos-latest)`, after the Linux job passes: the same
-   command.
-3. `evented (ubuntu-latest)` and `evented (macos-latest)`: the filtered `zig test` command
-   above, followed by a check that fails the job if the evented tests were skipped.
+1. Linux: `test (ubuntu-latest)` runs `zig build test --summary all`, and
+   `evented (ubuntu-latest)` runs the filtered `zig test` command above, followed by a check that
+   fails the job if the evented tests were skipped.
+2. After both pass: the same as `test (windows-latest)`, `test (macos-latest)` and
+   `evented (macos-latest)`.
 
 There is no lint or formatting step in the repository.
