@@ -31,13 +31,13 @@ Headline on this Linux x86_64 host (4 logical CPUs). Speed = baseline/optimized 
 or wall; memory = baseline/optimized alloc bytes or peak RSS. Full rows in the compare
 file.
 
-* Tiny parked task: **2.00×** less memory (64 B → 32 B).
-* Evented fiber stacks: **60–111×** less alloc bytes (60 MiB → 512 KiB per fiber).
-* `rt` spawn+join (`joinone` large): **2.18×** faster (89.5 → 41.1 ns/op).
-* `rt` spawn 1M current-thread: **1.72×** faster ns/op, **1.94×** wall, **1.76×** peak RSS
-  (70.7 → 40.1 MiB). Frames halved; peak RSS still includes 1M handles and the process.
-* `rt` yield switch: **1.52×** faster ns/op (40.1 → 26.5). Not 2×: remaining cost is
-  state atomics and a queue push.
+* Tiny parked task: **2.37×** less memory (64 B → 24 B class; RSS/n 27 B).
+* Parked semaphore: **2.00×** less memory (64 B → 32 B).
+* Evented fiber stacks: **59–109×** less alloc bytes (60 MiB → 520 KiB per fiber).
+* `rt` spawn+join (`joinone` large): **2.30×** faster (89.5 → 38.9 ns/op).
+* `rt` spawn 1M current-thread: **1.96×** faster ns/op, **2.05×** wall, **2.18×** peak RSS
+  (70.7 → 32.5 MiB).
+* `rt` yield switch: **2.27×** faster ns/op (40.1 → 17.6), **2.48×** wall.
 * `sm-parallel` / `sm-switch`: unchanged (work-bound / already ~2 ns/step).
 
 `zig build bench` (ReleaseFast; `-Dbench-optimize=Debug` for a Debug binary) or `bench/run.sh` (suites: `switch`, `spawn`, `procs`, `sweep`, `evented`; select with `SUITES=...`) to write one file per suite into

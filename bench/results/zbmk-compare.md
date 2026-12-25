@@ -10,32 +10,32 @@ A dash means the field was not reported.
 
 | benchmark | wall p50 before | wall p50 after | speed (wall) | ns/op before | ns/op after | speed (ns/op) | RSS p50 before | RSS p50 after | mem (RSS) | alloc bytes before | alloc bytes after | mem (alloc) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| sm-switch | 20.916 ms | 22.300 ms | 0.94× | 2.094 | 2.165 | 0.97× | 4.293 MiB | 4.250 MiB | 1.01× | 0 B | 0 B | — |
-| sm-parallel-small | 6.183 ms | 6.190 ms | 1.00× | 541.414 | 526.965 | 1.03× | 4.293 MiB | 4.250 MiB | 1.01× | 234.4 KiB | 234.4 KiB | 1.00× |
-| sm-parallel-large | 50.043 ms | 50.790 ms | 0.99× | 483.445 | 486.417 | 0.99× | 5.438 MiB | 5.383 MiB | 1.01× | 2.289 MiB | 2.289 MiB | 1.00× |
-| sm-1thread-small | 19.265 ms | 19.217 ms | 1.00× | 1844.600 | 1844.858 | 1.00× | 4.293 MiB | 4.250 MiB | 1.01× | 234.4 KiB | 234.4 KiB | 1.00× |
-| sm-1thread-large | 186.838 ms | 186.111 ms | 1.00× | 1844.502 | 1846.344 | 1.00× | 4.324 MiB | 4.324 MiB | 1.00× | 2.289 MiB | 2.289 MiB | 1.00× |
-| io-group-small | 8.028 ms | 8.008 ms | 1.00× | 706.184 | 675.490 | 1.05× | 4.293 MiB | 4.250 MiB | 1.01× | 1.1 KiB | 1.1 KiB | 1.00× |
-| io-group-large | 77.807 ms | 65.162 ms | 1.19× | 642.773 | 614.128 | 1.05× | 4.293 MiB | 4.250 MiB | 1.01× | 1.1 KiB | 1.1 KiB | 1.00× |
-| ev-switch | 1.345 s | 1.349 s | 1.00× | 743.205 | 830.989 | 0.89× | 4.293 MiB | 4.250 MiB | 1.01× | 60.508 MiB | 1.008 MiB | 60.04× |
-| ev-group-small | 1.046 s | 1.043 s | 1.00× | 1061.983 | 1074.650 | 0.99× | 4.418 MiB | 4.250 MiB | 1.04× | 840.559 MiB | 7.559 MiB | 111.21× |
-| rt-switch-ct-small | 87.007 ms | 54.034 ms | 1.61× | 39.829 | 27.164 | 1.47× | 4.418 MiB | 4.250 MiB | 1.04× | 0 B | 0 B | 1.00× |
-| rt-switch-ct-large | 876.422 ms | 533.533 ms | 1.64× | 40.103 | 26.454 | 1.52× | 4.418 MiB | 4.250 MiB | 1.04× | 0 B | 0 B | — |
-| rt-joinone-ct-small | 2.558 ms | 1.322 ms | 1.94× | 89.993 | 39.917 | 2.25× | 4.418 MiB | 4.250 MiB | 1.04× | 3 B | 3 B | 1.00× |
-| rt-joinone-ct-large | 18.681 ms | 8.504 ms | 2.20× | 89.525 | 41.149 | 2.18× | 4.418 MiB | 4.375 MiB | 1.01× | 0 B | 0 B | 1.00× |
-| rt-spawn-ct-small | 5.612 ms | 3.581 ms | 1.57× | 102.046 | 64.962 | 1.57× | 5.473 MiB | 4.375 MiB | 1.25× | 94 B | 52 B | 1.80× |
-| rt-spawn-ct-large | 130.597 ms | 67.383 ms | 1.94× | 120.406 | 70.018 | 1.72× | 70.723 MiB | 40.102 MiB | 1.76× | 76 B | 44 B | 1.73× |
-| rt-spawn-mt-small | 5.532 ms | 4.225 ms | 1.31× | 89.620 | 62.437 | 1.44× | 6.715 MiB | 4.719 MiB | 1.42× | 94 B | 52 B | 1.80× |
-| rt-spawn-mt-large | 88.519 ms | 68.438 ms | 1.29× | 179.284 | 65.120 | 2.75× | 71.965 MiB | 40.969 MiB | 1.76× | 76 B | 44 B | 1.73× |
-| rt-pingpong-ct-small | 1.789 ms | 1.712 ms | 1.04× | 107.813 | 102.352 | 1.05× | 4.543 MiB | 4.375 MiB | 1.04× | 6 B | 6 B | 1.00× |
-| rt-pingpong-ct-large | 12.095 ms | 11.456 ms | 1.06× | 124.280 | 102.028 | 1.22× | 4.543 MiB | 4.375 MiB | 1.04× | 0 B | 0 B | 1.00× |
-| rt-fanin-ct-small | 7.986 ms | 6.095 ms | 1.31× | 140.146 | 134.808 | 1.04× | 4.543 MiB | 4.375 MiB | 1.04× | 101 B | 101 B | 1.00× |
-| rt-fanin-ct-large | 39.085 ms | 37.098 ms | 1.05× | 163.014 | 164.237 | 0.99× | 17.348 MiB | 17.352 MiB | 1.00× | 83 B | 83 B | 1.00× |
-| mem-idle-ct | 20.566 ms | 20.665 ms | 1.00× | — | — | — | 4.543 MiB | 4.500 MiB | 1.01× | 92.0 KiB | 92.0 KiB | 1.00× |
-| mem-idle-mt4 | 20.819 ms | 20.828 ms | 1.00× | — | — | — | 4.543 MiB | 4.500 MiB | 1.01× | 368.0 KiB | 368.0 KiB | 1.00× |
-| mem-parked-never-small | 22.252 ms | 22.183 ms | 1.00× | — | — | — | 4.543 MiB | 4.500 MiB | 1.01× | 65 B | 32 B | 2.03× |
-| mem-parked-never-large | 25.401 ms | 25.155 ms | 1.01× | — | — | — | 4.543 MiB | 4.500 MiB | 1.01× | 64 B | 32 B | 2.00× |
-| mem-parked-sem-large | 26.779 ms | 25.347 ms | 1.06× | — | — | — | 4.543 MiB | 4.500 MiB | 1.01× | 64 B | 64 B | 1.00× |
+| sm-switch | 20.916 ms | 22.721 ms | 0.92× | 2.094 | 2.051 | 1.02× | 4.293 MiB | 4.270 MiB | 1.01× | 0 B | 0 B | — |
+| sm-parallel-small | 6.183 ms | 5.807 ms | 1.06× | 541.414 | 540.238 | 1.00× | 4.293 MiB | 4.270 MiB | 1.01× | 234.4 KiB | 234.4 KiB | 1.00× |
+| sm-parallel-large | 50.043 ms | 49.046 ms | 1.02× | 483.445 | 486.886 | 0.99× | 5.438 MiB | 5.383 MiB | 1.01× | 2.289 MiB | 2.289 MiB | 1.00× |
+| sm-1thread-small | 19.265 ms | 19.374 ms | 0.99× | 1844.600 | 1848.017 | 1.00× | 4.293 MiB | 4.270 MiB | 1.01× | 234.4 KiB | 234.4 KiB | 1.00× |
+| sm-1thread-large | 186.838 ms | 185.731 ms | 1.01× | 1844.502 | 1848.354 | 1.00× | 4.324 MiB | 4.324 MiB | 1.00× | 2.289 MiB | 2.289 MiB | 1.00× |
+| io-group-small | 8.028 ms | 7.350 ms | 1.09× | 706.184 | 704.824 | 1.00× | 4.293 MiB | 4.395 MiB | 0.98× | 1.1 KiB | 1.1 KiB | 1.00× |
+| io-group-large | 77.807 ms | 73.929 ms | 1.05× | 642.773 | 520.951 | 1.23× | 4.293 MiB | 4.395 MiB | 0.98× | 1.1 KiB | 1.1 KiB | 1.00× |
+| ev-switch | 1.345 s | 1.340 s | 1.00× | 743.205 | 744.844 | 1.00× | 4.293 MiB | 4.395 MiB | 0.98× | 60.508 MiB | 1.020 MiB | 59.35× |
+| ev-group-small | 1.046 s | 1.044 s | 1.00× | 1061.983 | 1158.643 | 0.92× | 4.418 MiB | 4.395 MiB | 1.01× | 840.559 MiB | 7.723 MiB | 108.84× |
+| rt-switch-ct-small | 87.007 ms | 36.357 ms | 2.39× | 39.829 | 17.632 | 2.26× | 4.418 MiB | 4.395 MiB | 1.01× | 0 B | 0 B | 1.00× |
+| rt-switch-ct-large | 876.422 ms | 353.543 ms | 2.48× | 40.103 | 17.634 | 2.27× | 4.418 MiB | 4.395 MiB | 1.01× | 0 B | 0 B | — |
+| rt-joinone-ct-small | 2.558 ms | 1.461 ms | 1.75× | 89.993 | 41.495 | 2.17× | 4.418 MiB | 4.395 MiB | 1.01× | 3 B | 3 B | 1.00× |
+| rt-joinone-ct-large | 18.681 ms | 8.444 ms | 2.21× | 89.525 | 38.897 | 2.30× | 4.418 MiB | 4.395 MiB | 1.01× | 0 B | 0 B | 1.00× |
+| rt-spawn-ct-small | 5.612 ms | 3.598 ms | 1.56× | 102.046 | 61.015 | 1.67× | 5.473 MiB | 4.395 MiB | 1.25× | 94 B | 52 B | 1.80× |
+| rt-spawn-ct-large | 130.597 ms | 63.659 ms | 2.05× | 120.406 | 61.460 | 1.96× | 70.723 MiB | 32.473 MiB | 2.18× | 76 B | 36 B | 2.13× |
+| rt-spawn-mt-small | 5.532 ms | 4.565 ms | 1.21× | 89.620 | 61.896 | 1.45× | 6.715 MiB | 4.395 MiB | 1.53× | 94 B | 52 B | 1.80× |
+| rt-spawn-mt-large | 88.519 ms | 62.610 ms | 1.41× | 179.284 | 60.759 | 2.95× | 71.965 MiB | 33.340 MiB | 2.16× | 76 B | 36 B | 2.13× |
+| rt-pingpong-ct-small | 1.789 ms | 1.310 ms | 1.37× | 107.813 | 70.784 | 1.52× | 4.543 MiB | 4.395 MiB | 1.03× | 6 B | 6 B | 1.00× |
+| rt-pingpong-ct-large | 12.095 ms | 7.541 ms | 1.60× | 124.280 | 69.729 | 1.78× | 4.543 MiB | 4.395 MiB | 1.03× | 0 B | 0 B | 1.00× |
+| rt-fanin-ct-small | 7.986 ms | 4.254 ms | 1.88× | 140.146 | 89.562 | 1.56× | 4.543 MiB | 4.395 MiB | 1.03× | 101 B | 127 B | 0.80× |
+| rt-fanin-ct-large | 39.085 ms | 21.837 ms | 1.79× | 163.014 | 116.511 | 1.40× | 17.348 MiB | 16.203 MiB | 1.07× | 83 B | 88 B | 0.94× |
+| mem-idle-ct | 20.566 ms | 20.591 ms | 1.00× | — | — | — | 4.543 MiB | 4.395 MiB | 1.03× | 92.0 KiB | 72.0 KiB | 1.28× |
+| mem-idle-mt4 | 20.819 ms | 20.877 ms | 1.00× | — | — | — | 4.543 MiB | 4.395 MiB | 1.03× | 368.0 KiB | 348.0 KiB | 1.06× |
+| mem-parked-never-small | 22.252 ms | 22.489 ms | 0.99× | — | — | — | 4.543 MiB | 4.395 MiB | 1.03× | 65 B | 28 B | 2.32× |
+| mem-parked-never-large | 25.401 ms | 29.006 ms | 0.88× | — | — | — | 4.543 MiB | 4.395 MiB | 1.03× | 64 B | 27 B | 2.37× |
+| mem-parked-sem-large | 26.779 ms | 25.474 ms | 1.05× | — | — | — | 4.543 MiB | 4.395 MiB | 1.03× | 64 B | 32 B | 2.00× |
 
 ## Did we hit 2× memory and 2× speed?
 
@@ -45,40 +45,53 @@ On the workloads the library changes actually touch, **yes in places, not as a b
 
 | what | ratio | notes |
 |---|---:|---|
-| parked tiny task (`mem-parked-never-*`) | **2.00–2.03×** | frame class 64 B → 32 B |
-| evented fiber stack (`ev-switch` alloc bytes) | **60.04×** | 60 MiB → 512 KiB `min_stack_size` |
-| evented group (`ev-group-small` alloc bytes) | **111.21×** | ~14 fibers × the same stack cut |
-| `rt-spawn-*-large` peak RSS | **1.76×** | 70.7/72.0 MiB → 40.1/41.0 MiB |
-| spawn alloc bytes/op (frame + handle accounting) | **1.73–1.80×** | 76 B → 44 B; 94 B → 52 B |
-| parked semaphore | **1.00×** | the waiter lives in the task; still a 64 B class |
-| process RSS on tiny workloads | **~1.00×** | ~4.3 MiB floor (loader, Zig, pages). Cutting frames cannot shrink it. |
+| parked tiny task (`mem-parked-never-*`) | **2.32–2.37×** | 16-byte header; 24 B class. RSS/n is 27–28 B (page rounding) |
+| parked semaphore | **2.00×** | 64 B → 32 B. Waiter is 8 B (state in the next-pointer bits; task recovered from the frame) |
+| evented fiber stack (`ev-switch` alloc bytes) | **59.35×** | 60 MiB → 520 KiB `min_stack_size` plus one page of padding |
+| evented group (`ev-group-small` alloc bytes) | **108.84×** | ~14 fibers × the same stack cut |
+| `rt-spawn-ct-large` peak RSS | **2.18×** | 70.7 → 32.5 MiB |
+| `rt-spawn-mt-large` peak RSS | **2.16×** | 72.0 → 33.3 MiB |
+| spawn alloc bytes/op | **1.80–2.13×** | 94 → 52 B (small); 76 → 36 B (large: 24 B frame + 8 B `JoinHandle` + slab waste) |
+| process RSS on tiny workloads | **~1.00×** | ~4.3 MiB floor (loader, Zig, pages). Cutting frames cannot shrink it |
 | `sm-*` / `io-group` allocs | **1.00×** | those modules were not changed |
 
-Spawn peak RSS is **1.76×**, not 2.00×, because 1M live `JoinHandle`s (8 B each ≈ 8 MiB) and the ~4.3 MiB process sit next to the frames. The frames themselves halved (64 B → 32 B). Incremental RSS above the idle floor is about 66 MiB → 36 MiB (~1.86×).
+`JoinHandle` stays one pointer (8 B). The spawn bench keeps 1M handles in its own `ArrayList` (~8 MiB). That storage is the benchmark's, not the frame. Shrinking it would be an API change. Incremental RSS above the idle floor is about 66 MiB → 28 MiB (~2.36×).
 
 ### Speed (2× = twice as fast)
 
 | what | wall | ns/op | notes |
 |---|---:|---:|---|
-| `rt-joinone-ct-large` | **2.20×** | **2.18×** | eager poll of spawn-with-handle: spawn+join is a call |
-| `rt-joinone-ct-small` | 1.94× | **2.25×** | same; small-N wall still has process start |
-| `rt-spawn-mt-large` | 1.29× | **2.75×** | eager poll on the worker; wall includes thread start |
-| `rt-spawn-ct-large` | 1.94× | 1.72× | eager poll + 32 B frames; ArrayList of 1M handles remains |
-| `rt-switch-ct-large` | 1.64× | 1.52× | skip seq_cst publish on one worker; yield is still two atomics + a queue push |
-| `rt-pingpong-ct-large` | 1.06× | 1.22× | already LIFO; no queue |
-| `rt-fanin-ct-*` | 1.05–1.31× | ~1.00× | `spawnDetached` stays queued (stealable); not the eager path |
-| `sm-parallel-large` | 0.99× | 0.99× | ~1024 xorshift rounds × 4 slices; work-bound on 4 CPUs |
-| `sm-switch` | 0.94× | 0.97× | already ~2 ns/step; noise |
-| `ev-group-small` wall | 1.00× | 0.99× | wall is process/io_uring setup (~1 s); the timed region is ~1 ms. Smaller stacks cut **address space**, not that 1 s. |
+| `rt-switch-ct-large` | **2.48×** | **2.27×** | skip seq_cst publish on one worker; `popUnshared`; yield `afterPending` is one `fetchSub` |
+| `rt-switch-ct-small` | **2.39×** | **2.26×** | same |
+| `rt-joinone-ct-large` | **2.21×** | **2.30×** | eager poll of spawn-with-handle: spawn+join is a call |
+| `rt-joinone-ct-small` | 1.75× | **2.17×** | same; small-N wall still has process start |
+| `rt-spawn-ct-large` | **2.05×** | 1.96× | eager poll + 24 B frames |
+| `rt-spawn-mt-large` | 1.41× | **2.95×** | eager poll on the worker; baseline mt wall was already 88 ms vs 131 ms ct |
+| `rt-pingpong-ct-large` | 1.60× | 1.78× | skip channel `SpinLock` on `current_thread` |
+| `rt-fanin-ct-large` | 1.79× | 1.40× | eager `spawnDetached` on one worker + skip channel lock |
+| `rt-fanin-ct-small` | 1.88× | 1.56× | same |
+| `sm-parallel-large` | 1.02× | 0.99× | ~1024 xorshift rounds × 4 slices; work-bound on 4 CPUs |
+| `sm-switch` | 0.92× | 1.02× | already ~2 ns/step. Wall is a ~20 ms process; the timed region is 1.02× |
+| `ev-switch` ns/op | 1.00× | 1.00× | 743 → 745 (noise). The 512 KiB power-of-two stack had regressed to 831; 520 KiB + pad is 744 |
+| `ev-group-small` wall | 1.00× | 0.92× | wall is process/io_uring setup (~1 s); the timed region is ~1 ms |
 
-### What limits a further 2×
+### What was tried and kept, or tried and reverted
 
-* **`sm-parallel` / `sm-1thread`:** the benchmark *is* the xorshift work. A 4-core machine doing ~1845 ns sequential work/task cannot run much faster than ~460 ns/task in parallel; measured 483–486 ns. No scheduler change helps.
-* **`sm-switch`:** already a function return + call at ~2 ns.
+* **`JoinHandle`:** still a pointer. No smaller handle without changing the API the spawn bench uses.
+* **Semaphore waiter:** packed to 8 B; parked-sem frames are a 32 B class (2.00×).
+* **Yield atomics:** `afterPending` on `yieldNow` is one `fetchSub` (RUNNING → SCHEDULED), not a CAS loop.
+* **Evented stacks:** 520 KiB plus a page of padding, not 512 KiB (that size shared a cache stride and made `ev-switch` 0.89×).
+* **Channel lock on `current_thread`:** skipped. The driver thread does not send or receive; a global `SpinLock` skip is still unsafe (injector).
+* **Queue first-level spawn-with-handle on a pool:** tried for `rt-spawn-mt` wall. The parent never yields during the spawn loop, so thieves saw an empty injector and wall went to 120 ms (0.73×). Reverted; eager handle stays.
+
+### What still is not 2×, after a library change
+
+* **`sm-parallel` / `sm-1thread`:** the benchmark *is* the xorshift work. A 4-core machine doing ~1845 ns sequential work/task cannot run much faster than ~460 ns/task in parallel; measured 487 ns. `state_machine` was not changed.
+* **`sm-switch`:** already a function return + call at ~2 ns. Internal ns/op 1.02×; process wall 0.92× is noise on a 20 ms process.
 * **Process RSS:** Linux will not give back the ~4.3 MiB of a tiny Zig process. Report per-task bytes (`mem-parked-*`, spawn incremental RSS, evented alloc bytes), not peak RSS of a 10k-op process.
-* **`rt-switch`:** after skipping publish, the remaining cost is `RUNNING`/`SCHEDULED` atomics and `LocalQueue.push`. A second 2× would need a different yield representation, not another skip.
-* **`rt-spawn` peak RSS:** shrinking `JoinHandle` below a pointer, or not retaining 1M handles, is a benchmark/API change, not a frame-size change.
+* **`rt-spawn-mt-large` wall (1.41×):** ns/op is 2.95×. Baseline mt wall was already faster than ct (88 vs 131 ms) because workers overlap join. After, ct and mt walls both sit at ~63 ms. Queuing MT spawn to steal made wall worse (measured 120 ms) because the spawn loop does not yield.
+* **`rt-pingpong` (1.78× ns/op, 1.60× wall):** the remaining cost is the wait/wake handshake (two tasks, LIFO, no queue). Not the channel lock.
+* **`rt-fanin` ns/op 1.40× (wall 1.79×):** 200k senders through a 1024-slot channel. Alloc bytes/op ticked up (83 → 88 B, 101 → 127 B) because the injector is a pointer ring that grows; peak RSS is still slightly down (1.07×).
 * **Evented wall time:** `min_stack_size` does not fault 60 MiB of pages; mmap of a large mapping is cheap. Speed of `ev-*` stays fiber-switch bound (~0.7–1 µs).
-* **Canceled as a `join_waker` token** (so the result is `Output`, not `error{Canceled}!Output`) is required for 32 B tiny frames. Canceled cannot live only in the `CANCEL` bit: abort after `complete` would then lie.
 
-Library changes behind the numbers: 32 B frames (store `Output`, canceled as `join_waker` token 2); eager poll of spawn-with-handle (depth ≤ 16); no queue publish on a 1-worker runtime; evented `min_stack_size` 60 MiB → 512 KiB. `spawnDetached` is still queued so a long poll can publish work for steal.
+Library changes behind the numbers: 16 B header (24 B tiny frames, 19 classes); canceled as `join_waker` token 2; eager poll of spawn-with-handle and of `spawnDetached` on one worker (depth ≤ 16); no queue publish / `popUnshared` on a one-worker runtime; yield `fetchSub`; skip channel lock on `current_thread`; 8 B packed semaphore waiter; pointer-ring injector; evented `min_stack_size` 60 MiB → 520 KiB + 4 KiB pad.
