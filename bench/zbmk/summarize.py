@@ -12,6 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Repository root (bench/zbmk/summarize.py → spindle/). CLI paths must stay here.
+_REPO = Path(__file__).resolve().parents[2]
+
 
 def parse_internal(stdout: str, stderr: str) -> dict[str, float | int]:
     text = (stdout or "") + "\n" + (stderr or "")
@@ -81,12 +84,29 @@ def fmt_bytes(n: float) -> str:
     return f"{int(n)} B"
 
 
+def bounded_path(raw: str) -> Path:
+    """Resolve a relative path inside the repository; reject absolute/`..` input."""
+    if not raw or "\x00" in raw:
+        raise ValueError(f"invalid path {raw!r}")
+    given = Path(raw)
+    if given.is_absolute() or any(part == ".." for part in given.parts):
+        raise ValueError(f"path must be relative and stay in the repository: {raw!r}")
+    resolved = (_REPO / given).resolve()
+    if not resolved.is_relative_to(_REPO):
+        raise ValueError(f"path escapes the repository: {raw!r}")
+    return resolved
+
+
 def main() -> int:
     if len(sys.argv) < 3:
         print("usage: summarize.py REPORT.json OUT.md", file=sys.stderr)
         return 2
-    report_path = Path(sys.argv[1])
-    out_path = Path(sys.argv[2])
+    try:
+        report_path = bounded_path(sys.argv[1])
+        out_path = bounded_path(sys.argv[2])
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     report = json.loads(report_path.read_text())
     host = report.get("host", {})
     suite = report.get("suite", {})
