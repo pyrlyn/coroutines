@@ -12,13 +12,13 @@
 //! and checks room against a cached `steal`: a spawn loop then touches no
 //! cache line that thieves write or read. Unpublished tasks are invisible to
 //! thieves until the owner publishes (the runtime does so after every poll).
+//! Overflow calls `overflow` once per displaced node (the injector is a
+//! pointer ring, not an intrusive list).
 const std = @import("std");
 
 pub const capacity: u32 = 256;
 const mask: u32 = capacity - 1;
 
-/// What the queue needs from an element: an intrusive `next` link, used only
-/// to hand an overflow batch to the injector.
 pub fn LocalQueue(comptime Node: type) type {
     return struct {
         const Self = @This();
@@ -90,9 +90,9 @@ pub fn LocalQueue(comptime Node: type) type {
         }
 
         /// Owner only. Pushes `n` at the tail (unpublished); on overflow,
-        /// calls `overflow(ctx, first, last, count)` with a linked batch (via
-        /// `next`) of half the ring plus `n`.
-        pub fn push(q: *Self, n: *Node, ctx: anytype, comptime overflow: fn (@TypeOf(ctx), *Node, *Node, usize) void) void {
+        /// calls `overflow(ctx, node)` once per displaced task (half the ring
+        /// plus `n`).
+        pub fn push(q: *Self, n: *Node, ctx: anytype, comptime overflow: fn (@TypeOf(ctx), *Node) void) void {
             const t = q.ptail.raw;
             if (t -% q.cached_steal < capacity) {
                 @branchHint(.likely);
@@ -113,26 +113,28 @@ pub fn LocalQueue(comptime Node: type) type {
                 q.publish();
                 if (steal != real) {
                     // A thief is copying; it will free room soon. Do not wait.
-                    n.next = null;
-                    overflow(ctx, n, n, 1);
+                    overflow(ctx, n);
                     return;
                 }
                 const half = capacity / 2;
                 if (q.head.cmpxchgStrong(h, pack(real +% half, real +% half), .release, .monotonic) != null) continue;
                 q.cached_steal = real +% half;
-                const first = q.buf[real & mask].load(.monotonic).?;
-                var prev = first;
-                var i: u32 = 1;
+                var i: u32 = 0;
                 while (i < half) : (i += 1) {
-                    const cur = q.buf[(real +% i) & mask].load(.monotonic).?;
-                    prev.next = cur;
-                    prev = cur;
+                    overflow(ctx, q.buf[(real +% i) & mask].load(.monotonic).?);
                 }
-                prev.next = n;
-                n.next = null;
-                overflow(ctx, first, n, half + 1);
+                overflow(ctx, n);
                 return;
             }
+        }
+
+        /// Owner only, no concurrent thief (one-worker runtime). No CAS.
+        pub fn popUnshared(q: *Self) ?*Node {
+            const real = realOf(q.head.raw);
+            if (real == q.ptail.raw) return null;
+            const next_real = real +% 1;
+            q.head.store(pack(next_real, next_real), .monotonic);
+            return q.buf[real & mask].load(.monotonic);
         }
 
         /// Owner only. Pops from the head (published or not).
@@ -208,16 +210,11 @@ pub fn LocalQueue(comptime Node: type) type {
 }
 
 const testing = std.testing;
-const TNode = struct { next: ?*TNode = null, id: usize = 0 };
+const TNode = struct { id: usize = 0 };
 const Sink = struct {
     got: usize = 0,
-    fn overflow(s: *Sink, first: *TNode, last: *TNode, count: usize) void {
-        var c: usize = 0;
-        var it: ?*TNode = first;
-        while (it) |n| : (it = n.next) c += 1;
-        std.debug.assert(c == count);
-        _ = last;
-        s.got += count;
+    fn overflow(s: *Sink, _: *TNode) void {
+        s.got += 1;
     }
 };
 
@@ -265,10 +262,8 @@ test "LocalQueue concurrent push/pop/steal loses nothing" {
         done: std.atomic.Value(bool) = .init(false),
         count: std.atomic.Value(usize) = .init(0),
         overflowed: std.atomic.Value(usize) = .init(0),
-        fn overflow(s: *@This(), first: *TNode, last: *TNode, c: usize) void {
-            _ = first;
-            _ = last;
-            _ = s.overflowed.fetchAdd(c, .monotonic);
+        fn overflow(s: *@This(), _: *TNode) void {
+            _ = s.overflowed.fetchAdd(1, .monotonic);
         }
         fn thief(s: *@This()) void {
             var mine: LocalQueue(TNode) = .{};

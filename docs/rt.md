@@ -66,7 +66,7 @@ const v = try r.blockOn(Parent, .{}); // 42
 | `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the runtime; workers start lazily as needed; `gpa` must be thread-safe; the runtime must not move |
 | `Options` | `workers` (0 = CPUs), `current_thread` (no threads; `blockOn` drives the scheduler), `stack_size`, `spin_rounds`, `monitor_interval_ns` (stuck-worker check once the driver is running, default 1 ms, 0 = off) |
 | `Runtime.blockOn(T, task) !T.Output` | run a root task to completion from a plain thread, one at a time (never from a task of the same runtime) |
-| `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | spawn from anywhere. With a join handle on a worker of this runtime, the child is polled immediately (nested up to 16 deep) so a ready task never enters a queue; `spawnDetached` always queues so a long poll can still publish work for steal. From outside the runtime: the injector |
+| `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | spawn from anywhere. With a join handle on a worker of this runtime, the child is polled immediately (nested up to 16 deep) so a ready task never enters a queue. `spawnDetached` is eager on a one-worker runtime and queued on a pool so a long poll can still publish work for steal. From outside the runtime: the injector |
 | `JoinHandle(T).poll(cx)` | wait for the result (`error.Canceled` after `abort`), one task at a time: the last one that polled is woken; `tryResult`, `isFinished`, `abort`, `deinit` (detach) |
 | `Context.waker()` → `Waker` | wake a task from anywhere (`wake`, `wakeByRef`, `clone`, `deinit`) |
 | `Context.yieldNow()` | requeue behind other ready tasks |
@@ -179,7 +179,7 @@ every stackless design has. A value that must survive a wait lives in the
 context struct, not in a local variable.
 
 A stackful mode (one stack per task, `await` anywhere) would need a stack per
-task (KiBs instead of a 32 B frame) and a context switch per wait, so it is
+task (KiBs instead of a 24 B frame) and a context switch per wait, so it is
 not offered. `spindle.evented` already gives that model on `Io.Evented`.
 
 `Race(A, B)` polls both tasks in the same task. They share one waker, so
@@ -209,8 +209,9 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   polled immediately (nested up to 16 deep). A task that is ready, such as a
   tiny `poll` that never waits, never enters a queue: spawn+join is a function
   call. A task that waits still registers its waiter here and is idle until
-  woken. `spawnDetached` always queues so unpublished work stays stealable
-  during a long poll (the monitor test).
+  woken. `spawnDetached` is eager on a one-worker runtime (nobody steals) and
+  queued on a pool so unpublished work stays stealable during a long poll
+  (the monitor test).
 * **LIFO slot.** A task woken by the running task runs next on the same worker
   (at most 3 in a row before it goes to the queue). Channel ping-pong
   therefore never leaves the core and never wakes another thread.
@@ -218,19 +219,23 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   spawn + join it is run by the same worker as soon as the parent waits. Two or
   more queued tasks, or a displaced LIFO task, wake one.
 * **Task frames** (header + task, then the `Output` in the same bytes) come from
-  per-worker free lists in 18 size classes (32 B … 16 KiB) backed by 64 KiB
+  per-worker free lists in 19 size classes (24 B … 16 KiB) backed by 64 KiB
   slabs. Canceled is a `join_waker` token, not an error union in the frame, so
-  a `u64` task is 32 B. A slab is carved frame by frame, so memory nobody
+  a `u64` task is 24 B. A slab is carved frame by frame, so memory nobody
   needed is never touched. A spawn allocates nothing in steady state; larger
   tasks use `gpa` directly.
-* **24-byte header.** State bits and reference count share one word, so ending
+* **16-byte header.** State bits and reference count share one word, so ending
   a task or waking it and dropping the reference is one atomic operation. The
   `poll` table is a 32-bit distance from a fixed symbol, and the runtime is
-  recorded once per 64 KiB-aligned slab instead of in every task.
+  recorded once per 64 KiB-aligned slab instead of in every task. The injector
+  is a pointer ring; a free frame reuses `join_waker` as its list link.
 * **Channels and semaphores** hand values and permits straight to the oldest
   waiter. The waker unlinks the waiter under the lock, releases the lock, and
   then wakes the task and publishes the result in the waiter; the woken task
-  reads it without taking the lock again.
+  reads it without taking the lock again. On a `current_thread` runtime the
+  channel lock is skipped (the driver never sends or receives). A semaphore
+  waiter is 8 bytes: `WaitState` in the low bits of the next pointer, and the
+  task is the frame that contains the waiter.
 
 ### Trade-offs
 
@@ -271,11 +276,11 @@ worker pool. x86_64 Linux, 4 CPUs:
 
 | | RSS |
 | --- | --- |
-| idle runtime, `current_thread` | 135 KB |
-| fresh idle runtime, 4 workers configured | 0.42 MB |
-| fresh idle runtime, 16 workers configured | 0.48 MB |
-| parked task: nothing | 32 B |
-| parked task: semaphore (the waiter lives in the task) | 64 B |
+| idle runtime, `current_thread` | 72 KB |
+| fresh idle runtime, 4 workers configured | 0.34 MB |
+| fresh idle runtime, 16 workers configured | 0.38 MB |
+| parked task: nothing | 24 B |
+| parked task: semaphore (the waiter lives in the task) | 32 B |
 | parked task: `Timer` | 48–80 B |
 
 On Linux without libc, each thread that has started touches 264 KB, because

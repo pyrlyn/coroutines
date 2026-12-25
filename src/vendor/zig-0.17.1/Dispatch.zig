@@ -193,9 +193,11 @@ const Fiber = struct {
     const max_result_size = max_result_align.forward(512);
     /// This includes any stack realignments that need to happen, and also the
     /// initial frame return address slot and argument frame, depending on target.
-    /// 60 MiB in upstream; spindle uses 512 KiB so a group of fibers does not
-    /// mmap a gigabyte. Tasks that need more should not run on this backend.
-    const min_stack_size = 512 * 1024;
+    /// 60 MiB in upstream; spindle uses 520 KiB so a group of fibers does not
+    /// mmap a gigabyte. 520 KiB (not a power of two) plus an extra page of
+    /// padding keeps consecutive fiber stacks off the same cache-set stride
+    /// that a 512 KiB mapping hits. Tasks that need more should not run here.
+    const min_stack_size = 520 * 1024;
     const max_context_align: Alignment = .@"16";
     const max_context_size = max_context_align.forward(1024);
     const max_closure_size: usize = @sizeOf(AsyncClosure);
@@ -206,7 +208,7 @@ const Fiber = struct {
             max_result_align.forward(@sizeOf(Fiber)) + max_result_size + min_stack_size,
         ) + max_closure_size + max_context_size,
         std.heap.page_size_max,
-    );
+    ) + 4096;
 
     fn create(ev: *Evented) error{OutOfMemory}!*Fiber {
         return @ptrCast(try ev.allocator().alignedAlloc(u8, .of(Fiber), allocation_size));

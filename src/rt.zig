@@ -79,16 +79,17 @@ inline fn joinFinished(jw: usize) bool {
     return jw == join_done or jw == join_canceled;
 }
 
-/// Type-erased task header at the start of every frame.
+/// Type-erased task header at the start of every frame. 16 bytes: the run
+/// queue is a ring of pointers, the injector is a pointer ring, and a free
+/// frame reuses `join_waker` as its list link.
 pub const Header = extern struct {
     /// State bits and reference count.
     state: std.atomic.Value(u32),
     /// The task type's `VTable`, as a distance from `anchor`: 4 bytes instead
     /// of 8, and no relocation.
     vt: u32,
-    /// Run-queue / injector / free-list link.
-    next: ?*Header = null,
-    /// 0 = nobody waits, 1 = complete, else the joiner's `*Header` (holding a ref).
+    /// 0 = nobody waits, 1 = complete, 2 = canceled; else the joiner's
+    /// `*Header` (holding a ref). On the free list, the next free frame.
     join_waker: std.atomic.Value(usize),
 
     inline fn vtable(h: *const Header) *const VTable {
@@ -209,9 +210,16 @@ fn complete(h: *Header, canceled: bool) void {
 
 /// After a `.pending` poll: back to idle, or requeue if woken meanwhile.
 fn afterPending(h: *Header, requeue: bool) void {
+    if (requeue) {
+        // RUNNING(2) → SCHEDULED(1) in one RMW, matching `run`. A concurrent
+        // NOTIFIED bit may stay; the next poll then requeues once more.
+        _ = h.state.fetchSub(RUNNING - SCHEDULED, .acq_rel);
+        h.runtime().schedule(h, .requeue);
+        return;
+    }
     var s = h.state.load(.acquire);
     while (true) {
-        if (requeue or s & NOTIFIED != 0) {
+        if (s & NOTIFIED != 0) {
             const ns = (s & ~(RUNNING | NOTIFIED)) | SCHEDULED;
             s = h.state.cmpxchgWeak(s, ns, .acq_rel, .acquire) orelse {
                 h.runtime().schedule(h, .requeue);
@@ -236,7 +244,7 @@ fn Frame(comptime T: type) type {
         header: Header,
         /// The task until it completes, then its `Output`. Canceled is stored
         /// in `join_waker` (`join_canceled`), not as an error union, so a tiny
-        /// task fits in a 32-byte frame instead of 64.
+        /// task fits in a 24-byte frame.
         body: extern union { task: Raw(T), output: Raw(T.Output) },
 
         const size = @sizeOf(Self);
@@ -367,8 +375,11 @@ pub fn JoinHandle(comptime T: type) type {
 
 // ---------------------------------------------------------------- frames ---
 
-/// Close enough together to waste little. 32 B is a header plus a u64 (Tiny).
-const classes = [_]usize{ 32, 48, 64, 80, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 8128, 16256 };
+/// Close enough together to waste little. 24 B is a 16-byte header plus a u64.
+const classes = [_]usize{ 24, 32, 48, 64, 80, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 8128, 16256 };
+comptime {
+    std.debug.assert(@sizeOf(Header) == 16);
+}
 const n_classes = classes.len;
 const big_class: u8 = 0xff;
 const slab_bytes = 64 * 1024;
@@ -396,14 +407,14 @@ const FreeList = struct {
 
     fn push(l: *FreeList, h: *Header) void {
         if (std.debug.runtime_safety) h.state.raw = FREE;
-        h.next = l.head;
+        h.join_waker.raw = if (l.head) |n| @intFromPtr(n) else 0;
         l.head = h;
         l.count += 1;
     }
     fn pop(l: *FreeList) ?*Header {
         const h = l.head orelse return null;
         if (std.debug.runtime_safety and h.state.raw != FREE) std.debug.panic("frame {*} on a free list was overwritten", .{h});
-        l.head = h.next;
+        l.head = if (h.join_waker.raw == 0) null else @ptrFromInt(h.join_waker.raw);
         l.count -= 1;
         return h;
     }
@@ -423,46 +434,52 @@ const Block = struct {
     next: ?*Block,
     /// The allocation to free; empty for a slab inside a larger one.
     bytes: []align(slab_bytes) u8,
+    /// Frame class of this slab (`big_class` for a single large frame).
+    class: u8 = big_class,
 
     const big_offset = std.mem.alignForward(usize, @sizeOf(Block), cache_line);
 };
+
+/// Header of the frame that contains `p` (a waiter, timer, … in the task).
+pub fn headerFromInterior(p: *const anyopaque) *Header {
+    const addr = @intFromPtr(p);
+    const block_addr = addr & ~@as(usize, slab_bytes - 1);
+    const block: *const Block = @ptrFromInt(block_addr);
+    if (block.class == big_class) {
+        return @ptrFromInt(block_addr + Block.big_offset);
+    }
+    const size = classes[block.class];
+    const offset = std.mem.alignForward(usize, @sizeOf(Block), classAlign(size));
+    const base = block_addr + offset;
+    return @ptrFromInt(base + (addr - base) / size * size);
+}
 
 // ------------------------------------------------------------- injector ---
 
 const Injector = struct {
     lock: sync.SpinLock = .{},
-    head: ?*Header = null,
-    tail: ?*Header = null,
+    buf: []?*Header = &.{},
+    head: usize = 0,
     len: std.atomic.Value(usize) = .init(0),
 
-    pub fn pushBatch(inj: *Injector, io: Io, first: *Header, last: *Header, count: usize) void {
-        _ = io;
-        last.next = null;
+    fn pushOne(inj: *Injector, r: *Runtime, h: *Header) void {
         inj.lock.lock();
-        if (inj.tail) |t| t.next = first else inj.head = first;
-        inj.tail = last;
-        _ = inj.len.fetchAdd(count, .seq_cst);
-        inj.lock.unlock();
+        defer inj.lock.unlock();
+        if (inj.len.raw == inj.buf.len) inj.grow(r);
+        const i = (inj.head + inj.len.raw) % inj.buf.len;
+        inj.buf[i] = h;
+        _ = inj.len.fetchAdd(1, .seq_cst);
     }
 
-    /// Pops up to `max` tasks; returns the first, the rest are linked via `next`.
-    fn popBatch(inj: *Injector, io: Io, max: usize, got: *usize) ?*Header {
-        _ = io;
-        if (inj.len.load(.seq_cst) == 0) return null;
-        // Another worker is taking a batch or a producer is pushing: do not
-        // queue up behind it, there is other work to look for.
-        if (!inj.lock.tryLock()) return null;
-        defer inj.lock.unlock();
-        const first = inj.head orelse return null;
-        var last = first;
-        var n: usize = 1;
-        while (n < max) : (n += 1) last = last.next orelse break;
-        inj.head = last.next;
-        if (inj.head == null) inj.tail = null;
-        last.next = null;
-        _ = inj.len.fetchSub(n, .seq_cst);
-        got.* = n;
-        return first;
+    fn grow(inj: *Injector, r: *Runtime) void {
+        const old = inj.buf;
+        const n = if (old.len == 0) 256 else old.len * 2;
+        const neu = r.gpa.alloc(?*Header, n) catch @panic("rt: injector");
+        var i: usize = 0;
+        while (i < inj.len.raw) : (i += 1) neu[i] = old[(inj.head + i) % old.len];
+        if (old.len != 0) r.gpa.free(old);
+        inj.buf = neu;
+        inj.head = 0;
     }
 };
 
@@ -613,6 +630,7 @@ pub const Runtime = struct {
         r.gpa.free(r.idle.stack);
         r.gpa.free(r.idle.is_idle);
         r.gpa.free(r.workers);
+        if (r.injector.buf.len != 0) r.gpa.free(r.injector.buf);
     }
 
     fn shutdown(r: *Runtime) void {
@@ -677,18 +695,18 @@ pub const Runtime = struct {
         };
         f.task().* = task;
         if (track_live) _ = r.live.fetchAdd(1, .monotonic);
-        // Run now on this worker when the caller holds a join handle: a Tiny
-        // that is ready never enters a queue (spawn+join is a call). Detached
-        // tasks stay queued so a long poll can still publish them for steal
-        // (the monitor test) and so fan-out is stealable.
-        if (handle) {
-            if (tl_worker) |w| {
-                if (w.rt == r and spawn_depth < max_eager_depth) {
-                    spawn_depth += 1;
-                    defer spawn_depth -= 1;
-                    F.vtable.run(&f.header);
-                    return &f.header;
-                }
+        // Run now on this worker when the caller holds a join handle, or when
+        // there is nobody to steal (one worker): a ready Tiny never enters a
+        // queue. Multi-worker `spawnDetached` stays queued so a long poll can
+        // still publish work for steal (the monitor test). Queuing first-level
+        // spawn-with-handle on a pool made spawn-many slower: the parent never
+        // yields, so thieves see an empty injector until the loop ends.
+        if (tl_worker) |w| {
+            if (w.rt == r and spawn_depth < max_eager_depth and (handle or r.workers.len == 1)) {
+                spawn_depth += 1;
+                defer spawn_depth -= 1;
+                F.vtable.run(&f.header);
+                return &f.header;
             }
         }
         r.schedule(&f.header, .spawn);
@@ -744,13 +762,12 @@ pub const Runtime = struct {
             }
             return;
         };
-        h.next = null;
-        r.injector.pushBatch(r.io, h, h, 1);
+        r.injector.pushOne(r, h);
         r.notifyParked();
     }
 
-    fn overflowToInjector(r: *Runtime, first: *Header, last: *Header, count: usize) void {
-        r.injector.pushBatch(r.io, first, last, count);
+    fn overflowToInjector(r: *Runtime, h: *Header) void {
+        r.injector.pushOne(r, h);
     }
 
     // ---- frames
@@ -761,7 +778,7 @@ pub const Runtime = struct {
             const b: *Block = @ptrCast(m.ptr);
             r.pool_mutex.lockUncancelable(r.io);
             defer r.pool_mutex.unlock(r.io);
-            b.* = .{ .rt = r, .next = r.big, .bytes = m };
+            b.* = .{ .rt = r, .next = r.big, .bytes = m, .class = big_class };
             if (r.big) |n| n.prev = b;
             r.big = b;
             return m.ptr + Block.big_offset;
@@ -795,14 +812,15 @@ pub const Runtime = struct {
             const bytes = try r.gpa.alignedAlloc(u8, .fromByteUnits(slab_bytes), n * slab_bytes);
             r.n_slabs += n;
             const first: *Block = @ptrCast(bytes.ptr);
-            first.* = .{ .rt = r, .next = r.slabs, .bytes = bytes };
+            first.* = .{ .rt = r, .next = r.slabs, .bytes = bytes, .class = class };
             r.slabs = first;
             r.fresh_slabs = bytes;
         }
         const base = r.fresh_slabs.ptr;
         r.fresh_slabs = @alignCast(r.fresh_slabs[slab_bytes..]);
         const block: *Block = @ptrCast(base);
-        if (block != r.slabs) block.* = .{ .rt = r, .next = null, .bytes = &.{} };
+        if (block != r.slabs) block.* = .{ .rt = r, .next = null, .bytes = &.{}, .class = class };
+        block.class = class;
         const size = classes[class];
         const offset = std.mem.alignForward(usize, @sizeOf(Block), classAlign(size));
         list.fresh = @intFromPtr(base) + offset;
@@ -894,7 +912,9 @@ pub const Runtime = struct {
 
     fn nextLocal(r: *Runtime, w: *Worker) ?*Header {
         w.tick +%= 1;
-        if (w.tick % injector_check_interval == 0) {
+        if ((r.workers.len > 1 or r.injector.len.load(.monotonic) != 0) and
+            w.tick % injector_check_interval == 0)
+        {
             if (r.takeInjector(w)) |t| return t;
         }
         if (w.lifo) |t| {
@@ -906,7 +926,7 @@ pub const Runtime = struct {
             w.queue.push(t, r, overflowToInjector);
         }
         w.lifo_streak = 0;
-        if (w.queue.pop()) |t| {
+        if (if (r.workers.len == 1) w.queue.popUnshared() else w.queue.pop()) |t| {
             if (r.workers.len > 1 and w.queue.ownerLen() != 0) {
                 w.queue.publish();
                 r.notifyParked();
@@ -917,19 +937,15 @@ pub const Runtime = struct {
     }
 
     fn takeInjector(r: *Runtime, w: *Worker) ?*Header {
-        const n: usize = r.workers.len;
-        const want = @min(queue_mod.capacity / 2, r.injector.len.load(.monotonic) / n + 1);
-        var got: usize = 0;
-        const first = r.injector.popBatch(r.io, want, &got) orelse return null;
-        var it = first.next;
-        while (it) |t| {
-            it = t.next;
-            w.queue.push(t, r, overflowToInjector);
-        }
-        if (r.workers.len > 1) {
-            w.queue.publish();
-            if (got > 1) r.notifyParked();
-        }
+        _ = w;
+        const inj = &r.injector;
+        if (inj.len.load(.seq_cst) == 0) return null;
+        if (!inj.lock.tryLock()) return null;
+        defer inj.lock.unlock();
+        if (inj.len.raw == 0) return null;
+        const first = inj.buf[inj.head].?;
+        inj.head = (inj.head + 1) % inj.buf.len;
+        _ = inj.len.fetchSub(1, .seq_cst);
         return first;
     }
 

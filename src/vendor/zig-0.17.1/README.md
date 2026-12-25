@@ -15,8 +15,8 @@ behind `std.Io`:
 in `*.patch`. The patches remove the `net_accept` switch prongs, which referred to an
 operation that no longer exists. `Uring.zig` also imports `std` as a module
 instead of `../std.zig`, fixes one runtime bug (below), and (with `Dispatch.zig`)
-uses a 512 KiB fiber stack instead of upstream's 60 MiB so spawning a group
-of fibers does not mmap about a gigabyte. `spindle.evented` uses these
+uses a 520 KiB fiber stack (plus one page of padding) instead of upstream's
+60 MiB so spawning a group of fibers does not mmap about a gigabyte. `spindle.evented` uses these
 files only when built with Zig 0.17.1. Drop them once upstream compiles again.
 
 Known upstream runtime bugs in `Dispatch.zig` (macOS); `spindle.evented` works
