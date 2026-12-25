@@ -48,4 +48,15 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(bench_rt_exe);
     const run_bench_rt = b.addRunArtifact(bench_rt_exe);
     b.step("bench-rt", "Run rt benchmarks (ReleaseFast)").dependOn(&run_bench_rt.step);
+
+    // Memory of an idle runtime and of parked tasks (Linux).
+    if (target.result.os.tag == .linux) {
+        const bench_mem_mod = b.createModule(.{
+            .root_source_file = b.path("bench/mem.zig"),
+            .target = target,
+            .optimize = .ReleaseFast,
+        });
+        bench_mem_mod.addImport("spindle", bench_rt_mod.import_table.get("spindle").?);
+        b.installArtifact(b.addExecutable(.{ .name = "bench-mem", .root_module = bench_mem_mod }));
+    }
 }
