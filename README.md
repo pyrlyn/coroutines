@@ -81,4 +81,5 @@ Full reference: [docs/API.md](docs/API.md).
 
 ## License
 
-Licensed under GPL-3.0-or-later. See [LICENSE](LICENSE).
+Licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Vendored Zig standard-library backends retain their [MIT license](src/vendor/zig-0.17.1/LICENSE).
