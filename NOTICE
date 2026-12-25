@@ -1,0 +1,6 @@
+Spindle
+Copyright 2026 pyrlyn
+
+The vendored Zig standard library backends under src/vendor/zig-0.17.1/
+are licensed under the MIT License (Expat), Copyright (c) Zig contributors.
+See src/vendor/zig-0.17.1/LICENSE for the full notice.
