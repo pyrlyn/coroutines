@@ -32,3 +32,4 @@ jobs:
         with:
           version: v0.18.1
       - run: python3 .github/ci/render.py --check
+      - run: python3 -m unittest discover -s .github/ci/tests

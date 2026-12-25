@@ -28,6 +28,8 @@ workflows: "ci-generated.yml": {
 			with: version: cueVersion
 		}, {
 			run: "python3 .github/ci/render.py --check"
+		}, {
+			run: "python3 -m unittest discover -s .github/ci/tests"
 		}]
 	}
 }
