@@ -1,4 +1,5 @@
-//! Memory of `spindle.rt`: an idle runtime, and parked tasks of each kind.
+//! Memory of `spindle.rt`: fresh idle after init, or parked tasks of each kind.
+//! Worker counts in idle mode are configured maxima; no workload warms the pool.
 //! One measurement per process, because freed memory rarely returns to the OS.
 //! Output: "<name> <bytes> <ns>", RSS growth and time (per runtime or task).
 //! Usage: bench-mem idle|small <workers>  |  bench-mem never|sem|recv|timer <tasks>

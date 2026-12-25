@@ -63,7 +63,7 @@ const v = try r.blockOn(Parent, .{}); // 42
 
 | item | what it does |
 |---|---|
-| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the workers; `gpa` must be thread-safe; the runtime must not move |
+| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the runtime; workers start lazily as needed; `gpa` must be thread-safe; the runtime must not move |
 | `Options` | `workers` (0 = CPUs), `current_thread` (no threads; `blockOn` drives the scheduler), `stack_size`, `spin_rounds`, `monitor_interval_ns` (stuck-worker check once the driver is running, default 1 ms, 0 = off) |
 | `Runtime.blockOn(T, task) !T.Output` | run a root task to completion from a plain thread, one at a time (never from a task of the same runtime) |
 | `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | spawn from anywhere (a task of this runtime: its worker's queue; elsewhere: the injector) |
@@ -247,14 +247,25 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
 
 ## Memory
 
+The documented task-facing methods, including `Context.runtime()`, are unchanged.
+Low-level `rt.Header` fields and layout have changed: use `header.runtime()`
+instead of `header.rt` on a runtime-owned header. The former `refs` and `vtable`
+fields are now packed internal state; do not construct headers or depend on
+their binary layout. The runtime starts one worker at initialization and starts
+other workers on demand, continuing with the available workers if a later
+thread cannot be started.
+
 On Linux, `zig build` also installs `bench-mem`, made from
-[`bench/mem.zig`](../bench/mem.zig), which measures resident memory. x86_64 Linux, 4 CPUs:
+[`bench/mem.zig`](../bench/mem.zig), which measures resident memory. The idle rows measure fresh idle after `init`
+with no workload or warm-up; worker counts are configured maxima, not the
+number of threads actually started. They do not measure a fully warmed worker
+pool. x86_64 Linux, 4 CPUs:
 
 | | RSS |
 | --- | --- |
 | idle runtime, `current_thread` | 135 KB |
-| idle runtime, 4 workers | 0.42 MB |
-| idle runtime, 16 workers | 0.48 MB |
+| fresh idle runtime, 4 workers configured | 0.42 MB |
+| fresh idle runtime, 16 workers configured | 0.48 MB |
 | parked task: nothing, semaphore or `Channel(u32).recv` | 64 B |
 | parked task: `Timer` | 80 B |
 
@@ -267,7 +278,7 @@ pub const std_options: std.Options = .{ .signal_stack_size = null };
 ```
 
 The price is that a stack overflow then ends in a plain segmentation fault
-without a stack trace. An idle runtime of 4 workers drops to 0.16 MB.
+without a stack trace. A fresh idle runtime with 4 workers configured drops to 0.16 MB.
 
 ## Benchmarks
 
