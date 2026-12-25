@@ -249,17 +249,17 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
 
 The documented task-facing methods, including `Context.runtime()`, are unchanged.
 Low-level `rt.Header` fields and layout have changed: use `header.runtime()`
-instead of `header.rt` on a runtime-owned header. The former `refs` and `vtable`
-fields are now packed internal state; do not construct headers or depend on
-their binary layout. The runtime starts one worker at initialization and starts
-other workers on demand, continuing with the available workers if a later
-thread cannot be started.
+instead of `header.rt` on a runtime-owned header. Reference counts are packed
+into `state`, and the vtable pointer is represented by a relative offset. Do not
+construct headers or depend on their binary layout. In threaded mode, the
+runtime starts one worker at initialization and other workers on demand,
+continuing with the available workers if a later thread cannot be started.
 
 On Linux, `zig build` also installs `bench-mem`, made from
-[`bench/mem.zig`](../bench/mem.zig), which measures resident memory. The idle rows measure fresh idle after `init`
-with no workload or warm-up; worker counts are configured maxima, not the
-number of threads actually started. They do not measure a fully warmed worker
-pool. x86_64 Linux, 4 CPUs:
+[`bench/mem.zig`](../bench/mem.zig), which measures resident memory. The idle rows measure fresh idle after
+`init` with no workload or warm-up; worker counts are configured maxima, not
+the number of threads actually started. They do not measure a fully warmed
+worker pool. x86_64 Linux, 4 CPUs:
 
 | | RSS |
 | --- | --- |
