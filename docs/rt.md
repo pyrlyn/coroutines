@@ -65,9 +65,9 @@ const v = try r.blockOn(Parent, .{}); // 42
 |---|---|
 | `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the workers; `gpa` must be thread-safe; the runtime must not move |
 | `Options` | `workers` (0 = CPUs), `current_thread` (no threads; `blockOn` drives the scheduler), `stack_size`, `spin_rounds`, `monitor_interval_ns` (stuck-worker check once the driver is running, default 1 ms, 0 = off) |
-| `Runtime.blockOn(T, task) !T.Output` | run a root task to completion from a plain thread |
+| `Runtime.blockOn(T, task) !T.Output` | run a root task to completion from a plain thread, one at a time (never from a task of the same runtime) |
 | `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | spawn from anywhere (a task of this runtime: its worker's queue; elsewhere: the injector) |
-| `JoinHandle(T).poll(cx)` | wait for the result (`error.Canceled` after `abort`); `tryResult`, `isFinished`, `abort`, `deinit` (detach) |
+| `JoinHandle(T).poll(cx)` | wait for the result (`error.Canceled` after `abort`), one task at a time: the last one that polled is woken; `tryResult`, `isFinished`, `abort`, `deinit` (detach) |
 | `Context.waker()` → `Waker` | wake a task from anywhere (`wake`, `wakeByRef`, `clone`, `deinit`) |
 | `Context.yieldNow()` | requeue behind other ready tasks |
 | `Channel(T)` | bounded MPMC over caller storage (`buf.len == 0` = rendezvous): `send`, `recv`, `trySend`, `tryRecv`, `close`, `cancelSend`, `cancelRecv` |
@@ -78,14 +78,19 @@ const v = try r.blockOn(Parent, .{}); // 42
 | `Sleep` | a task that is ready after `ns` (`Sleep.init(ns)`) |
 | `Channel.recvDeadline` / `sendDeadline`, `Semaphore.acquireDeadline`, `JoinHandle.pollDeadline` | the same waits with a deadline; `error.Timeout` when it passes (a join that times out leaves the task running and the handle valid) |
 | `IoSource` | readiness I/O on a non-blocking fd (sockets, pipes, ttys): `register`, `read`, `write`, `readable`, `writable`, `cancelWaits`, `deregister` |
-| `Blocking(Ctx, Out, func)` / `FileRead` | run a blocking call on the blocking pool; `FileRead` is `pread` of a regular file |
+| `Blocking(Ctx, Out, func)` / `FileRead` | run a blocking call on the blocking pool; `FileRead` is `pread` of a regular file; `cancel` in the `deinit` of a task that may be aborted |
 | `Seq(Ctx)` | a task from a list of steps (`Ctx.steps`), each returning a `Flow`: `.pending`, `.next`, `.{ .jump = i }`, `.done`; `rt.into` stores a ready value |
 | `Race(A, B)` / `All(A, B)` | run two tasks inside one task: first to finish (the loser's `deinit` runs) / both |
 | `Runtime.monitorRescues()` | how often the monitor made a stuck worker's tasks stealable |
 
 `Channel.send` / `recv` and `Semaphore.acquire` take a waiter that lives in the
 task (`Channel(T).SendWaiter`, `RecvWaiter`, `Semaphore.Waiter`); pass the same
-one on every poll until the call is ready. Waiting allocates nothing.
+one on every poll until the call is ready. Waiting allocates nothing. A task
+whose wait has ended may free the channel or semaphore if it owns it: the task
+that woke it does not touch it any more. A value that was already handed to a
+receiver when it is withdrawn (`cancelRecv`) goes to the next receiver or back
+to the front of the buffer. It is lost if the buffer has filled up by then,
+and always on a rendezvous channel with no other receiver.
 
 ### Timers, I/O and blocking work
 
@@ -130,7 +135,10 @@ const WithTimeout = struct {
   `Blocking(Ctx, Out, func)`) runs the call on a lazily started blocking pool
   of up to 16 threads and wakes the task when it returns. This is a thread
   doing a blocking `pread`, not asynchronous file I/O. `Runtime.deinit` waits
-  for running operations.
+  for running operations. A task that can be aborted while an operation is in
+  flight calls `cancel` in its `deinit`. That drops a queued operation. A
+  running one cannot be interrupted and writes into the task, so `cancel`
+  waits for it.
 * **Monitor.** Once the driver is running, while some worker is awake it
   checks every `monitor_interval_ns`. A worker can stay inside the same poll
   while it holds unpublished queue tasks (up to 7). The driver then publishes
@@ -203,8 +211,9 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   per-worker free lists in size classes (64 B … 4 KiB) backed by 64 KiB slabs.
   A spawn allocates nothing in steady state; larger tasks use `gpa` directly.
 * **Channels and semaphores** hand values and permits straight to the oldest
-  waiter and wake it under the lock; the woken task reads its result without
-  taking the lock again.
+  waiter. The waker unlinks the waiter under the lock, releases the lock, and
+  then wakes the task and publishes the result in the waiter; the woken task
+  reads it without taking the lock again.
 
 ### Trade-offs
 
@@ -224,7 +233,8 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   driver themselves. This design keeps the worker hot path free of driver
   checks until that first timer or I/O wait.
 * `deinit` drops tasks that are still pending without running their `deinit`
-  (their frames are freed with the slabs).
+  (their frames are freed). It stops the workers first, then the driver and
+  the blocking pool.
 
 ## Benchmarks
 

@@ -241,8 +241,7 @@ test "fan-out / fan-in through a bounded channel parks senders" {
             const n = 20_000;
             try testing.expectEqual(@as(u64, n * (n - 1) / 2), try r.blockOn(FanIn, .{ .c = &c, .n = n }));
             try testing.expectError(error.Empty, c.tryRecv());
-            // Woken senders still have to run once; keep `c` alive until then.
-            try r.blockOn(Settle, .{});
+            // Woken senders still have to run once; they do not need `c`.
         }
     }.f);
 }
@@ -1318,4 +1317,353 @@ test "scheduler: parked worker wakes when poll leaves both lifo and queued task"
     try r.spawnDetached(TaskA, .{ .s = &s });
     while (!hc.isFinished()) try testing.io.sleep(.fromMilliseconds(1), .awake);
     try testing.expect(try hc.tryResult().?);
+}
+
+test "deinit frees big frames of tasks that are still pending" {
+    const BigStuck = struct {
+        pub const Output = void;
+        pad: [10000]u8 = @splat(0),
+        pub fn poll(_: *@This(), _: *Context) Poll(void) {
+            return .pending;
+        }
+    };
+    inline for (modes) |m| {
+        var r: rt.Runtime = undefined;
+        try r.init(testing.allocator, testing.io, m);
+        defer r.deinit(); // testing.allocator reports the leak
+        for (0..3) |_| try r.spawnDetached(BigStuck, .{});
+        _ = try r.blockOn(Leaf, .{ .v = 1 });
+    }
+}
+
+test "deinit: a task that arms its first timer while the runtime stops" {
+    const Late = struct {
+        pub const Output = void;
+        started: *std.atomic.Value(bool),
+        t: rt.Timer = .{},
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            const r = cx.runtime();
+            if (!self.t.isArmed()) {
+                self.started.store(true, .release);
+                // `deinit` is running on the main thread by now.
+                const t0 = r.now();
+                while (r.now() - t0 < 30 * ms) std.Thread.yield() catch {};
+            }
+            return self.t.sleep(cx, 3600 * std.time.ns_per_s);
+        }
+    };
+    for (0..3) |_| {
+        var started: std.atomic.Value(bool) = .init(false);
+        var r: rt.Runtime = undefined;
+        try r.init(testing.allocator, testing.io, .{ .workers = 2 });
+        try r.spawnDetached(Late, .{ .started = &started });
+        while (!started.load(.acquire)) std.Thread.yield() catch {};
+        r.deinit(); // must stop the driver thread that `Late` starts
+    }
+}
+
+test "deinit: a task that submits blocking work while the runtime stops" {
+    const Late = struct {
+        pub const Output = void;
+        started: *std.atomic.Value(bool),
+        finished: *std.atomic.Value(u32),
+        op: rt.Blocking(*std.atomic.Value(u32), void, count) = .{},
+        first: bool = true,
+        fn count(n: *std.atomic.Value(u32)) void {
+            testing.io.sleep(.fromMilliseconds(20), .awake) catch {};
+            _ = n.fetchAdd(1, .acq_rel);
+        }
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            const r = cx.runtime();
+            if (self.first) {
+                self.first = false;
+                self.started.store(true, .release);
+                const t0 = r.now();
+                while (r.now() - t0 < 30 * ms) std.Thread.yield() catch {};
+            }
+            return self.op.poll(cx, self.finished);
+        }
+    };
+    var started: std.atomic.Value(bool) = .init(false);
+    var finished: std.atomic.Value(u32) = .init(0);
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 2 });
+    try r.spawnDetached(Late, .{ .started = &started, .finished = &finished });
+    while (!started.load(.acquire)) std.Thread.yield() catch {};
+    r.deinit();
+    // `deinit` waits for running operations, whenever they were submitted.
+    try testing.expectEqual(@as(u32, 1), finished.load(.acquire));
+}
+
+test "reactor: a read that succeeds after waiting leaves no waiter behind" {
+    if (!rt.reactor_available) return error.SkipZigTest;
+    const Reread = struct {
+        pub const Output = bool;
+        src: *rt.IoSource,
+        wfd: std.posix.fd_t,
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            var b: [1]u8 = undefined;
+            if (self.src.read(cx, &b) != .pending) return .{ .ready = false };
+            // Data arrives and the task is polled again for another reason
+            // (here: a loop) before the driver delivers the event.
+            if (std.posix.system.write(self.wfd, "x", 1) != 1) return .{ .ready = false };
+            while (self.src.read(cx, &b) == .pending) {}
+            self.src.lock.lock();
+            defer self.src.lock.unlock();
+            // The task may finish now: a later event must not find it.
+            return .{ .ready = self.src.read_task == null };
+        }
+    };
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 2 });
+    defer r.deinit();
+    const p = try makePipe();
+    defer closeFd(p[0]);
+    defer closeFd(p[1]);
+    var src: rt.IoSource = .{};
+    try src.register(&r, p[0]);
+    defer src.deregister();
+    for (0..200) |_| try testing.expect(try r.blockOn(Reread, .{ .src = &src, .wfd = p[1] }));
+}
+
+/// Owns a channel, frees it as soon as its own work with it is done, and
+/// fills the memory so that a late access shows.
+const OwnerSend = struct {
+    pub const Output = bool;
+    const Peer = struct {
+        pub const Output = void;
+        c: *Chan,
+        n: u32,
+        w: Chan.RecvWaiter = .{},
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            while (self.n > 0) : (self.n -= 1) switch (self.c.recv(cx, &self.w)) {
+                .pending => return .pending,
+                .ready => {},
+            };
+            return .{ .ready = {} };
+        }
+    };
+    c: ?*Chan = null,
+    n: u32 = 0,
+    w: Chan.SendWaiter = .{},
+    pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+        if (self.c == null) {
+            self.c = testing.allocator.create(Chan) catch @panic("oom");
+            self.c.?.* = .init(&.{});
+            cx.runtime().spawnDetached(Peer, .{ .c = self.c.?, .n = 2 }) catch @panic("oom");
+        }
+        while (self.n < 2) : (self.n += 1) switch (self.c.?.send(cx, &self.w, self.n)) {
+            .pending => return .pending,
+            .ready => |e| e catch return .{ .ready = false },
+        };
+        return .{ .ready = freeChecked(self.c.?) };
+    }
+};
+const OwnerRecv = struct {
+    pub const Output = bool;
+    c: ?*Chan = null,
+    n: u32 = 0,
+    w: Chan.RecvWaiter = .{},
+    pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+        if (self.c == null) {
+            self.c = testing.allocator.create(Chan) catch @panic("oom");
+            self.c.?.* = .init(&.{});
+            for (0..2) |_| cx.runtime().spawnDetached(Sender, .{ .c = self.c.?, .v = 1 }) catch @panic("oom");
+        }
+        while (self.n < 2) : (self.n += 1) switch (self.c.?.recv(cx, &self.w)) {
+            .pending => return .pending,
+            .ready => {},
+        };
+        return .{ .ready = freeChecked(self.c.?) };
+    }
+};
+fn freeChecked(c: *Chan) bool {
+    const bytes = std.mem.asBytes(c);
+    @memset(bytes, 0xa5);
+    for (0..200) |_| std.atomic.spinLoopHint();
+    var intact = true;
+    for (bytes) |*b| {
+        if (@atomicLoad(u8, b, .monotonic) != 0xa5) intact = false;
+    }
+    testing.allocator.destroy(c);
+    return intact;
+}
+
+test "channel: whichever side owns it may free it when its last wait ends" {
+    inline for (modes) |m| try withRuntime(m, struct {
+        fn f(r: *rt.Runtime) !void {
+            for (0..500) |_| {
+                try testing.expect(try r.blockOn(OwnerSend, .{}));
+                try testing.expect(try r.blockOn(OwnerRecv, .{}));
+            }
+        }
+    }.f);
+}
+
+test "join handle: another task may take over the wait" {
+    const Slow = struct {
+        pub const Output = u32;
+        go: *std.atomic.Value(bool),
+        pub fn poll(self: *@This(), cx: *Context) Poll(u32) {
+            if (self.go.load(.acquire)) return .{ .ready = 42 };
+            cx.yieldNow();
+            return .pending;
+        }
+    };
+    const Second = struct {
+        pub const Output = u32;
+        h: rt.JoinHandle(Slow),
+        go: *std.atomic.Value(bool),
+        pub fn poll(self: *@This(), cx: *Context) Poll(u32) {
+            const p = self.h.poll(cx);
+            self.go.store(true, .release);
+            return switch (p) {
+                .pending => .pending,
+                .ready => |v| .{ .ready = v catch 0 },
+            };
+        }
+    };
+    const First = struct {
+        pub const Output = u32;
+        go: *std.atomic.Value(bool),
+        second: ?rt.JoinHandle(Second) = null,
+        pub fn poll(self: *@This(), cx: *Context) Poll(u32) {
+            const r = cx.runtime();
+            if (self.second == null) {
+                var h = r.spawn(Slow, .{ .go = self.go }) catch @panic("oom");
+                // Registers this task as the joiner, then gives the handle away.
+                if (h.poll(cx) != .pending) return .{ .ready = 0 };
+                self.second = r.spawn(Second, .{ .h = h, .go = self.go }) catch @panic("oom");
+            }
+            return switch (self.second.?.poll(cx)) {
+                .pending => .pending,
+                .ready => |v| .{ .ready = v catch 0 },
+            };
+        }
+    };
+    inline for (modes) |m| try withRuntime(m, struct {
+        fn f(r: *rt.Runtime) !void {
+            var go: std.atomic.Value(bool) = .init(false);
+            try testing.expectEqual(@as(u32, 42), try r.blockOn(First, .{ .go = &go }));
+        }
+    }.f);
+}
+
+test "blocking pool: abort waits for a running op and drops a queued one" {
+    const Shared = struct {
+        entered: std.atomic.Value(u32) = .init(0),
+        left: std.atomic.Value(u32) = .init(0),
+        fn work(s: *@This()) u64 {
+            _ = s.entered.fetchAdd(1, .acq_rel);
+            testing.io.sleep(.fromMilliseconds(10), .awake) catch {};
+            _ = s.left.fetchAdd(1, .acq_rel);
+            return 0xdead_beef;
+        }
+    };
+    const Op = struct {
+        pub const Output = u64;
+        s: *Shared,
+        op: rt.Blocking(*Shared, u64, Shared.work) = .{},
+        pub fn poll(self: *@This(), cx: *Context) Poll(u64) {
+            return self.op.poll(cx, self.s);
+        }
+        pub fn deinit(self: *@This()) void {
+            self.op.cancel();
+            // No thread is inside `work` with a pointer into this task.
+            self.op.out = 0;
+        }
+    };
+    const n = 40; // more than the pool has threads: some ops stay queued
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 2 });
+    defer r.deinit();
+    for (0..3) |_| {
+        var s: Shared = .{};
+        var hs: [n]rt.JoinHandle(Op) = undefined;
+        for (&hs) |*h| h.* = try r.spawn(Op, .{ .s = &s });
+        while (s.entered.load(.acquire) == 0) std.Thread.yield() catch {};
+        for (&hs) |*h| h.abort();
+        for (&hs) |*h| {
+            while (!h.isFinished()) std.Thread.yield() catch {};
+            _ = h.tryResult().? catch {};
+        }
+        // Every op that started has ended; `s` may go away.
+        try testing.expectEqual(s.entered.load(.acquire), s.left.load(.acquire));
+    }
+    try testing.expectEqual(@as(usize, 0), r.driver().pool_inflight.load(.acquire));
+}
+
+test "waker: a wake that finds the task already queued still publishes its data" {
+    // In each round one thread wakes the task for no reason and another
+    // publishes a number and wakes it. The second wake may find the task still
+    // queued by the first; the poll that follows must then see the number.
+    const Shared = struct {
+        round: std.atomic.Value(u32) = .init(0),
+        noise_round: std.atomic.Value(u32) = .init(0),
+        published: std.atomic.Value(u32) = .init(0),
+        seen: std.atomic.Value(u32) = .init(0),
+        waker: ?rt.Waker = null,
+        ready: std.atomic.Value(bool) = .init(false),
+        const last = std.math.maxInt(u32);
+        fn noise(s: *@This()) void {
+            var v: u32 = 0;
+            while (true) {
+                while (s.round.load(.acquire) == v) std.atomic.spinLoopHint();
+                v = s.round.load(.acquire);
+                if (v == last) return;
+                s.waker.?.wakeByRef();
+                s.noise_round.store(v, .release);
+            }
+        }
+    };
+    const T = struct {
+        pub const Output = void;
+        s: *Shared,
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            const s = self.s;
+            const v = s.published.load(.acquire);
+            if (s.waker == null) {
+                s.waker = cx.waker();
+                s.ready.store(true, .release);
+            }
+            s.seen.store(v, .release);
+            return if (v == Shared.last) .{ .ready = {} } else .pending;
+        }
+    };
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .workers = 1 });
+    defer r.deinit();
+    var s: Shared = .{};
+    var h = try r.spawn(T, .{ .s = &s });
+    while (!s.ready.load(.acquire)) std.Thread.yield() catch {};
+    const noise = try std.Thread.spawn(.{}, Shared.noise, .{&s});
+    var prng: std.Random.DefaultPrng = .init(1);
+    const start = r.now();
+    var v: u32 = 0;
+    var lost = false;
+    while (r.now() - start < 300 * ms and !lost) {
+        v += 1;
+        const delay = prng.random().uintLessThan(u32, 400);
+        s.round.store(v, .release);
+        for (0..delay) |_| std.atomic.spinLoopHint();
+        s.published.store(v, .release);
+        s.waker.?.wakeByRef();
+        const t0 = r.now();
+        while (s.seen.load(.acquire) != v or s.noise_round.load(.acquire) != v) {
+            std.atomic.spinLoopHint();
+            // The task is idle and nobody is going to wake it again.
+            if (r.now() - t0 > 500 * ms) {
+                lost = true;
+                break;
+            }
+        }
+    }
+    s.round.store(Shared.last, .release);
+    noise.join();
+    s.published.store(Shared.last, .release);
+    s.waker.?.wakeByRef();
+    while (!h.isFinished()) std.Thread.yield() catch {};
+    h.deinit();
+    s.waker.?.deinit();
+    try testing.expect(!lost);
 }
