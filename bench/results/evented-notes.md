@@ -27,7 +27,7 @@ Measured:
 * Every evented fiber reserved a 60 MiB stack (upstream `min_stack_size`) at the time of
   this table, so alloc bytes are large: 4.0 GB of address space for 65 fibers in `ev-group`.
   Peak RSS was 9.0 MB on Linux ReleaseFast, 99 MB on macOS Debug, and 964 MB in macOS Debug
-  `ev-dispatch`. The vendored backends later use a 520 KiB stack; see
+  `ev-dispatch`. A later experiment used 520 KiB stacks, now an explicit application opt-in; see
   `bench/results/zbmk-compare.md`.
 * macOS Debug: `ev-switch` beats `io-switch` (1,011 vs 2,338 ns). `ev-group` is 45× slower per task than
   `io-group` (246k minor page faults), and `ev-dispatch` is 6.9× slower.

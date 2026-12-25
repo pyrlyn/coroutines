@@ -1,5 +1,7 @@
 # zbmk before / after (Linux x86_64)
 
+> Historical initial #38 results (before the correctness follow-up). In particular, the small evented stack, eager spawn, and implicit current-thread lock elision are not the safe default API. Preserve the raw runs; compare the corrected runtime separately. Internal ns/op came from an extra execution, not the same invocations used for process wall p50.
+
 Baseline: `bench/results/zbmk-baseline/` (commit of main at the start of this work).
 Optimized: `bench/results/zbmk-optimized/` (same suite, same machine, after the library changes).
 

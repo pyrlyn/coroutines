@@ -72,6 +72,33 @@ class CaptureAndMainTests(unittest.TestCase):
         with patch.object(subprocess, "run", side_effect=FileNotFoundError("gone")):
             self.assertIn("error", summarize.capture_internal(["gone"]))
 
+    def test_report_cannot_choose_executable_or_arguments(self):
+        commands = summarize.known_commands()
+        key = ("rt-spawn-mt-large", "bench-rt")
+        self.assertEqual(commands[key][1:], ["mt", "spawn", "0", "1000000"])
+        case = {"benchmark": key[0], "runtime": key[1], "status": "ok",
+                "command": ["/different/build/bench-rt", *commands[key][1:]]}
+        with patch.object(summarize, "capture_internal", return_value={"ok": True}) as capture:
+            self.assertEqual(summarize.capture_case(case, commands), {"ok": True})
+            capture.assert_called_once_with(commands[key])
+        with patch.object(summarize, "capture_internal") as capture:
+            for replacement in ({"status": "failed"}, {"benchmark": "unknown"}, {"runtime": "unknown"}, {"runtime": []}, {"benchmark": None},
+                                {"command": None}, {"command": []}, {"command": [22]},
+                                {"command": ["other", *commands[key][1:]]},
+                                {"command": ["bench-rt", "mt", "spawn", "0", "1"]}):
+                self.assertIn("error", summarize.capture_case({**case, **replacement}, commands))
+            capture.assert_not_called()
+
+    def test_suite_binary_escape_and_unknown_runtime_are_not_run(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            root = Path(tmp)
+            (root / "bench/zbmk").mkdir(parents=True)
+            (root / "zig-out/bin").mkdir(parents=True)
+            (root / "zig-out/bin/bench").symlink_to(ROOT / "bench/zbmk/summarize.py")
+            (root / "bench/zbmk/suite.toml").write_text('[[benchmarks]]\nname="case"\nruntimes=["bench","unknown"]\nargs=["value"]\n')
+            with patch.object(summarize, "_REPO", root):
+                self.assertEqual(summarize.known_commands(), {})
+
     def test_main_usage_and_bad_path(self):
         with patch.object(sys, "argv", ["summarize.py"]):
             self.assertEqual(summarize.main(), 2)
@@ -83,9 +110,9 @@ class CaptureAndMainTests(unittest.TestCase):
             "host": {
                 "os": "linux",
                 "arch": "x86_64",
-                "cpu": "test",
-                "logical_cpus": 4,
-                "ram_bytes": 1 << 30,
+                "cpu_brand": "Test CPU",
+                "logical_cores": 4,
+                "total_memory_bytes": 1 << 30,
             },
             "suite": {"name": "spindle", "path": "bench/zbmk/suite.toml"},
             "zbmk": {"version": "0.1.0"},
@@ -94,8 +121,9 @@ class CaptureAndMainTests(unittest.TestCase):
             "cases": [
                 {
                     "benchmark": "sm-switch",
+                    "runtime": "bench",
                     "status": "ok",
-                    "command": ["true"],
+                    "command": ["/original/zig-out/bin/bench", "variant", "sm-switch"],
                     "metrics": {
                         "ops_per_run": 10,
                         "throughput_per_s": 1.5e6,
@@ -105,9 +133,10 @@ class CaptureAndMainTests(unittest.TestCase):
                     },
                 },
                 {
-                    "benchmark": "mem",
+                    "benchmark": "mem-idle-ct",
+                    "runtime": "bench-mem",
                     "status": "ok",
-                    "command": [],
+                    "command": ["/original/zig-out/bin/bench-mem", "idle", "0"],
                     "metrics": {
                         "ops_per_run": 1,
                         "throughput_per_s": None,
@@ -142,7 +171,8 @@ class CaptureAndMainTests(unittest.TestCase):
                 self.assertEqual(summarize.main(), 0)
             text = out_path.read_text()
             self.assertIn("sm-switch", text)
-            self.assertIn("mem", text)
+            self.assertIn("mem-idle-ct", text)
+            self.assertIn("Test CPU, 4 logical CPUs, 1024 MiB RAM", text)
             sidecar = json.loads(out_path.with_suffix(".internal.json").read_text())
             self.assertEqual(len(sidecar), 2)
             self.assertEqual(sidecar[0]["name"], "sm-switch")

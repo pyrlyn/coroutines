@@ -63,15 +63,17 @@ const v = try r.blockOn(Parent, .{}); // 42
 
 | item | what it does |
 |---|---|
-| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the runtime; workers start lazily as needed; `gpa` must be thread-safe; the runtime must not move |
+| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the runtime; workers start lazily; `gpa` must be thread-safe; runtime must not move. `tryDeinit` rejects scheduler workers and active `blockOn`, and `deinit` fails fast on those invalid calls |
 | `Options` | `workers` (0 = CPUs), `current_thread` (no threads; `blockOn` drives the scheduler), `stack_size`, `spin_rounds`, `monitor_interval_ns` (stuck-worker check once the driver is running, default 1 ms, 0 = off) |
-| `Runtime.blockOn(T, task) !T.Output` | run a root task to completion from a plain thread, one at a time (never from a task of the same runtime) |
-| `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | spawn from anywhere. With a join handle on a worker of this runtime, the child is polled immediately (nested up to 16 deep) so a ready task never enters a queue. `spawnDetached` is eager on a one-worker runtime and queued on a pool so a long poll can still publish work for steal. From outside the runtime: the injector |
-| `JoinHandle(T).poll(cx)` | wait for the result (`error.Canceled` after `abort`), one task at a time: the last one that polled is woken; `tryResult`, `isFinished`, `abort`, `deinit` (detach) |
+| `Runtime.blockOn(T, task) !T.Output` | run a root task from a plain thread; `error.BlockOnFromTask` on a scheduler worker, `error.BlockOnActive` when another caller is driving this runtime |
+| `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | enqueue from anywhere; no inline child poll on the parent worker stack. From outside the runtime: injector |
+| `JoinHandle(T).poll(cx)` | wait for the result (`error.Canceled` after `abort`, `error.SelfJoin` for a task awaiting its own handle), one task at a time: the last one that polled is woken; `tryResult`, `isFinished`, `abort`, `deinit` (detach) |
 | `Context.waker()` → `Waker` | wake a task from anywhere (`wake`, `wakeByRef`, `clone`, `deinit`) |
 | `Context.yieldNow()` | requeue behind other ready tasks |
 | `Channel(T)` | bounded MPMC over caller storage (`buf.len == 0` = rendezvous): `send`, `recv`, `trySend`, `tryRecv`, `close`, `cancelSend`, `cancelRecv` |
+| `LocalChannel(T)` | explicit current-thread channel, constructed with `init(cx, buf)` in its owner task; each operation checks owner runtime generation and OS thread and returns `WrongRuntime` / `WrongThread` rather than accessing foreign or stale storage; deadline variants available |
 | `Semaphore` | FIFO counting semaphore (concurrency limits, backpressure): `acquire`, `tryAcquire`, `release`, `cancel` |
+| `CompactSemaphore` | opt-in 8-byte waiter; same FIFO semantics, with `InvalidWaiter` if storage is outside the task’s first slab; use `Semaphore` for unrestricted valid task frames |
 | `Runtime.liveTasks()` | live task frames (debug builds; for leak checks) |
 | `Runtime.now()` | ns on the monotonic clock that timers use |
 | `Timer` | one-shot timer embedded in a task: `sleepUntil(cx, deadline)`, `sleep(cx, ns)`, `cancel`, `isArmed` |
@@ -205,13 +207,9 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   after each poll on a multi-worker runtime) and checks room against a cached
   thief index, so a spawn loop touches no cache line other workers write. A
   single-worker runtime never publishes: there is nobody to steal.
-* **Eager spawn.** `spawn` (with a join handle) on a worker of this runtime is
-  polled immediately (nested up to 16 deep). A task that is ready, such as a
-  tiny `poll` that never waits, never enters a queue: spawn+join is a function
-  call. A task that waits still registers its waiter here and is idle until
-  woken. `spawnDetached` is eager on a one-worker runtime (nobody steals) and
-  queued on a pool so unpublished work stays stealable during a long poll
-  (the monitor test).
+* **Deferred spawn.** Child tasks enqueue instead of running arbitrary child
+  code on the parent's stack. This preserves non-reentrancy on a single worker
+  and avoids an unexpected dependency on a resource still held by the parent.
 * **LIFO slot.** A task woken by the running task runs next on the same worker
   (at most 3 in a row before it goes to the queue). Channel ping-pong
   therefore never leaves the core and never wakes another thread.
@@ -232,10 +230,31 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
 * **Channels and semaphores** hand values and permits straight to the oldest
   waiter. The waker unlinks the waiter under the lock, releases the lock, and
   then wakes the task and publishes the result in the waiter; the woken task
-  reads it without taking the lock again. On a `current_thread` runtime the
-  channel lock is skipped (the driver never sends or receives). A semaphore
-  waiter is 8 bytes: `WaitState` in the low bits of the next pointer, and the
-  task is the frame that contains the waiter.
+  reads it without taking the lock again. `Channel` always takes the lock,
+  even from a `current_thread` runtime, because external threads and other
+  runtimes can share it. `LocalChannel` skips the data-path lock only after
+  validating its explicit runtime and OS-thread owner. The semaphore waiter
+  packs state in its next pointer and stores an explicit owner task pointer:
+  large frames can span more than one slab, so masking a waiter's address
+  cannot recover its task safely. `CompactSemaphore` explicitly checks the
+  waiter lies inside its registered task and first slab before using the
+  smaller representation; misplaced waiters are rejected, never dereferenced.
+
+### Avoiding deadlocks
+
+`blockOn` and `tryDeinit` fail immediately for scheduler workers and concurrent root/drain callers;
+`JoinHandle.poll` consumes and rejects a self-join. `spawn` never synchronously
+polls arbitrary child code on its parent's stack. Use a `LocalChannel` when
+all participants run on a single owner OS thread, or `Channel` for cross-thread
+communication. The local channel rejects foreign access even in ReleaseFast;
+for waiting operations prefer the deadline variants when another task may
+never send or release. These rules remove specific library-created deadlocks,
+not arbitrary circular waits or user callbacks that block an OS thread. Zig
+cannot statically prohibit passing a raw pointer to another thread; keep the
+runtime, channel, waiter and context lifetimes valid, and use the checked API.
+LocalChannel intentionally does not expose a typed inner Channel field; its
+raw storage and other internal fields are not part of the supported API.
+
 
 ### Trade-offs
 
@@ -279,8 +298,9 @@ worker pool. x86_64 Linux, 4 CPUs:
 | idle runtime, `current_thread` | 72 KB |
 | fresh idle runtime, 4 workers configured | 0.34 MB |
 | fresh idle runtime, 16 workers configured | 0.38 MB |
-| parked task: nothing | 24 B |
-| parked task: semaphore (the waiter lives in the task) | 32 B |
+| parked task: nothing | 24 B frame class; 30 B median incremental RSS in corrected paired measurement |
+| parked task: semaphore, checked explicit owner | 54 B (corrected paired Linux measurement) |
+| parked task: explicit `CompactSemaphore` | 38 B (corrected paired Linux measurement) |
 | parked task: `Timer` | 48–80 B |
 
 On Linux without libc, each thread that has started touches 264 KB, because

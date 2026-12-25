@@ -2,7 +2,7 @@
 //! programs in the comparison (see bench/results/rt-vs-tokio-go-*.md).
 //! Output: "<name> <ns_per_op> <allocs_per_op> <bytes_per_op>" per line.
 //! Usage: bench-rt [ct|mt] [workload] [workers] [n]
-//!   workload: all (default), switch, joinone, spawn, pingpong, seqjoin, seqping, fanin, skew
+//!   workload: all (default), switch, joinone, spawn, pingpong, seqjoin, seqping, fanin, skew; pinglocal/faninlocal (ct only, separate opt-in API)
 //!   workers: for the multi-thread runs; 0 = CPUs
 //!   n: workload size (0 / omitted = the `pub const` defaults)
 //!   ct|mt: run only that scheduler; omit both to run current-thread then multi-thread.
@@ -261,6 +261,78 @@ const PingRoot = struct {
     }
 };
 
+// Explicit local-owner API variant; the original MPMC benchmark is unchanged.
+const LocalChan = rt.LocalChannel(u32);
+const LocalPong = struct {
+    pub const Output = void;
+    a: *LocalChan,
+    b: *LocalChan,
+    left: u32,
+    v: ?u32 = null,
+    rw: LocalChan.RecvWaiter = .{},
+    sw: LocalChan.SendWaiter = .{},
+    pub fn poll(p: *LocalPong, cx: *Context) Poll(void) {
+        while (true) {
+            if (p.v == null) {
+                if (p.left == 0) return .{ .ready = {} };
+                switch (p.a.recv(cx, &p.rw) catch unreachable) {
+                    .pending => return .pending,
+                    .ready => |v| p.v = v.?,
+                }
+            }
+            switch (p.b.send(cx, &p.sw, p.v.? + 1) catch unreachable) {
+                .pending => return .pending,
+                .ready => |r| r catch unreachable,
+            }
+            p.v = null;
+            p.left -= 1;
+        }
+    }
+};
+const LocalPingRoot = struct {
+    pub const Output = u32;
+    m: *Meter,
+    a: ?LocalChan = null,
+    b: ?LocalChan = null,
+    ba: []u32,
+    bb: []u32,
+    i: u32 = 0,
+    v: u32 = 0,
+    sent: bool = false,
+    rw: LocalChan.RecvWaiter = .{},
+    sw: LocalChan.SendWaiter = .{},
+    h: ?rt.JoinHandle(LocalPong) = null,
+    pub fn poll(p: *LocalPingRoot, cx: *Context) Poll(u32) {
+        if (p.h == null) {
+            p.a = LocalChan.init(cx, p.ba) catch unreachable;
+            p.b = LocalChan.init(cx, p.bb) catch unreachable;
+            p.m.start();
+            p.h = cx.runtime().spawn(LocalPong, .{ .a = &p.a.?, .b = &p.b.?, .left = @intCast(workloadN(PINGPONG)) }) catch @panic("oom");
+        }
+        while (p.i < workloadN(PINGPONG)) {
+            if (!p.sent) {
+                switch (p.a.?.send(cx, &p.sw, p.v) catch unreachable) {
+                    .pending => return .pending,
+                    .ready => |r| r catch unreachable,
+                }
+                p.sent = true;
+            }
+            switch (p.b.?.recv(cx, &p.rw) catch unreachable) {
+                .pending => return .pending,
+                .ready => |v| p.v = v.?,
+            }
+            p.sent = false;
+            p.i += 1;
+        }
+        switch (p.h.?.poll(cx)) {
+            .pending => return .pending,
+            .ready => |r| r catch unreachable,
+        }
+        p.m.stop();
+        return .{ .ready = p.v };
+    }
+};
+
 // ---- fan-out N detached senders into one bounded channel, fan-in in the root
 const Sender = struct {
     pub const Output = void;
@@ -290,6 +362,48 @@ const FanRoot = struct {
         }
         while (f.got < workloadN(FANIN_N)) {
             switch (f.c.recv(cx, &f.w)) {
+                .pending => return .pending,
+                .ready => |v| {
+                    f.sum +%= v.?;
+                    f.got += 1;
+                },
+            }
+        }
+        f.m.stop();
+        return .{ .ready = f.sum };
+    }
+};
+
+const LocalSender = struct {
+    pub const Output = void;
+    c: *rt.LocalChannel(u64),
+    v: u64,
+    w: rt.LocalChannel(u64).SendWaiter = .{},
+    pub fn poll(s: *LocalSender, cx: *Context) Poll(void) {
+        return switch (s.c.send(cx, &s.w, s.v) catch unreachable) {
+            .pending => .pending,
+            .ready => .{ .ready = {} },
+        };
+    }
+};
+const LocalFanRoot = struct {
+    pub const Output = u64;
+    m: *Meter,
+    c: *?rt.LocalChannel(u64),
+    buf: []u64,
+    spawned: bool = false,
+    got: usize = 0,
+    sum: u64 = 0,
+    w: rt.LocalChannel(u64).RecvWaiter = .{},
+    pub fn poll(f: *LocalFanRoot, cx: *Context) Poll(u64) {
+        if (!f.spawned) {
+            f.spawned = true;
+            f.c.* = rt.LocalChannel(u64).init(cx, f.buf) catch unreachable;
+            f.m.start();
+            for (0..workloadN(FANIN_N)) |i| cx.runtime().spawnDetached(LocalSender, .{ .c = &f.c.*.?, .v = i }) catch @panic("oom");
+        }
+        while (f.got < workloadN(FANIN_N)) {
+            switch (f.c.*.?.recv(cx, &f.w) catch unreachable) {
                 .pending => return .pending,
                 .ready => |v| {
                     f.sum +%= v.?;
@@ -469,6 +583,27 @@ fn runAll(gpa: std.mem.Allocator, opts: rt.Options, suffix: []const u8, which: [
         std.mem.doNotOptimizeAway(try r.blockOn(PingRoot, .{ .m = &m, .a = .init(&ba), .b = .init(&bb) }));
         m.emit(try std.fmt.bufPrint(&name_buf, "pingpong_rt_{s}", .{suffix}), workloadN(PINGPONG));
     }
+    if (std.mem.eql(u8, which, "pinglocal")) {
+        if (!opts.current_thread) return error.NotLocalRuntime;
+        var m: Meter = .{};
+        var ba: [1]u32 = undefined;
+        var bb: [1]u32 = undefined;
+        const result = try r.blockOn(LocalPingRoot, .{ .m = &m, .ba = &ba, .bb = &bb });
+        if (result != workloadN(PINGPONG)) return error.InvalidBenchmarkResult;
+        m.emit("pingpong_rt_local", workloadN(PINGPONG));
+    }
+    if (std.mem.eql(u8, which, "faninlocal")) {
+        if (!opts.current_thread) return error.NotLocalRuntime;
+        var m: Meter = .{};
+        const buf = try gpa.alloc(u64, FANIN_CAP);
+        defer gpa.free(buf);
+        var c: ?rt.LocalChannel(u64) = null;
+        const result = try r.blockOn(LocalFanRoot, .{ .m = &m, .c = &c, .buf = buf });
+        const n = workloadN(FANIN_N);
+        if (result != @as(u64, n) * (n - 1) / 2) return error.InvalidBenchmarkResult;
+        m.emit("fanin_rt_local", n);
+        try r.blockOn(Drain, .{});
+    }
     if (all or std.mem.indexOf(u8, which, "seqjoin") != null) {
         var m: Meter = .{};
         std.mem.doNotOptimizeAway(try r.blockOn(SeqJoinOne, .init(.{ .m = &m })));
@@ -481,7 +616,7 @@ fn runAll(gpa: std.mem.Allocator, opts: rt.Options, suffix: []const u8, which: [
         std.mem.doNotOptimizeAway(try r.blockOn(SeqPingRoot, .init(.{ .m = &m, .a = .init(&ba), .b = .init(&bb) })));
         m.emit(try std.fmt.bufPrint(&name_buf, "pingpongseq_rt_{s}", .{suffix}), workloadN(PINGPONG));
     }
-    if (all or std.mem.indexOf(u8, which, "fanin") != null) {
+    if (all or (std.mem.indexOf(u8, which, "fanin") != null and !std.mem.eql(u8, which, "faninlocal"))) {
         var m: Meter = .{};
         const buf = try gpa.alloc(u64, FANIN_CAP);
         defer gpa.free(buf);

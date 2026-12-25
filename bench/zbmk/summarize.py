@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 # Repository root (bench/zbmk/summarize.py → spindle/). CLI paths must stay here.
@@ -97,6 +98,45 @@ def bounded_path(raw: str) -> Path:
     return resolved
 
 
+def known_commands() -> dict[tuple[str, str], list[str]]:
+    """Derive executable and bounded args from the repository-owned suite.
+
+    JSON reports are data, never an authority to run an arbitrary command.
+    """
+    with (_REPO / "bench/zbmk/suite.toml").open("rb") as suite_file:
+        suite = tomllib.load(suite_file)
+    commands: dict[tuple[str, str], list[str]] = {}
+    bin_root = (_REPO / "zig-out/bin").resolve()
+    for case in suite["benchmarks"]:
+        for runtime in case["runtimes"]:
+            if runtime not in {"bench", "bench-rt", "bench-mem"}:
+                continue
+            executable = (bin_root / runtime).resolve()
+            if not bin_root.is_relative_to(_REPO) or not executable.is_relative_to(bin_root):
+                continue
+            prefix = ["variant"] if runtime == "bench" else []
+            commands[(case["name"], runtime)] = [str(executable), *prefix, *case["args"]]
+    return commands
+
+
+def capture_case(case: dict, commands: dict[tuple[str, str], list[str]]) -> dict:
+    name, runtime = case.get("benchmark"), case.get("runtime")
+    if not isinstance(name, str) or not isinstance(runtime, str):
+        return {"error": "invalid benchmark/runtime name"}
+    command = commands.get((name, runtime))
+    reported = case.get("command")
+    if case.get("status") != "ok" or command is None or not isinstance(reported, list):
+        return {"error": "case is not a successful known suite workload"}
+    if (
+        not reported
+        or not isinstance(reported[0], str)
+        or Path(reported[0]).name != Path(command[0]).name
+        or reported[1:] != command[1:]
+    ):
+        return {"error": "report command does not match the repository suite"}
+    return capture_internal(command)
+
+
 def main() -> int:
     if len(sys.argv) < 3:
         print("usage: summarize.py REPORT.json OUT.md", file=sys.stderr)
@@ -111,11 +151,12 @@ def main() -> int:
     host = report.get("host", {})
     suite = report.get("suite", {})
     rows: list[dict] = []
+    commands = known_commands()
     for case in report.get("cases", []):
         metrics = case.get("metrics") or {}
         wall = (metrics.get("wall_ns") or {})
         rss = (metrics.get("peak_rss_bytes") or {})
-        internal = capture_internal(case.get("command") or [])
+        internal = capture_case(case, commands)
         rows.append(
             {
                 "name": case.get("benchmark"),
@@ -135,8 +176,8 @@ def main() -> int:
         f"# zbmk {suite.get('name', 'spindle')} ({report_path.parent.name})",
         "",
         f"- Suite: `{suite.get('path', '')}`",
-        f"- Host: {host.get('os', '')} {host.get('arch', '')}, {host.get('cpu', '')}, "
-        f"{host.get('logical_cpus', '?')} logical CPUs, {host.get('ram_bytes', 0) / (1 << 20):.0f} MiB RAM",
+        f"- Host: {host.get('os', '')} {host.get('arch', '')}, {host.get('cpu_brand', host.get('cpu', ''))}, "
+        f"{host.get('logical_cores', host.get('logical_cpus', '?'))} logical CPUs, {host.get('total_memory_bytes', host.get('ram_bytes', 0)) / (1 << 20):.0f} MiB RAM",
         f"- zbmk: {report.get('zbmk', {}).get('version', '')}",
         f"- Date: unix ms {report.get('started_unix_ms', '')}–{report.get('finished_unix_ms', '')}",
         "",

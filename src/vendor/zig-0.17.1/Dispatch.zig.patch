@@ -1,27 +1,64 @@
---- lib/std/Io/Dispatch.zig	2026-11-02 23:41:32
-+++ b/Dispatch.zig	2026-11-10 07:22:07
-@@ -2134,7 +2134,6 @@
-                     break :result null;
-                 },
-                 .device_io_control => {},
--                .net_accept => @panic("TODO implement batched net_accept"),
-                 .net_receive => @panic("TODO implement batched net_receive"),
-                 .net_send => @panic("TODO implement batched net_send"),
-                 .net_read => @panic("TODO implement batched net_read"),
-@@ -2197,7 +2196,6 @@
-             } };
-         },
-        .device_io_control => unreachable,
--        .net_accept => @panic("TODO implement batched net_accept"),
-        .net_receive => @panic("TODO implement batched net_receive"),
-        .net_send => @panic("TODO implement batched net_send"),
-        .net_read => @panic("TODO implement batched net_read"),
-@@ -193,7 +193,9 @@
-     const max_result_size = max_result_align.forward(512);
-     /// This includes any stack realignments that need to happen, and also the
-     /// initial frame return address slot and argument frame, depending on target.
+--- lib/std/Io/Dispatch.zig
++++ b/Dispatch.zig
+@@ -45,0 +46 @@
++fiber_allocation_size: usize,
+@@ -196 +196,0 @@
 -    const min_stack_size = 60 * 1024 * 1024;
-+    /// 60 MiB in upstream; spindle uses 520 KiB plus a page of padding so a
-+    /// group of fibers does not mmap a gigabyte.
-+    const min_stack_size = 520 * 1024;
-     const max_context_align: Alignment = .@"16";
+@@ -201,7 +201,10 @@
+-    const allocation_size = std.mem.alignForward(
+-        usize,
+-        max_closure_align.max(max_context_align).forward(
+-            max_result_align.forward(@sizeOf(Fiber)) + max_result_size + min_stack_size,
+-        ) + max_closure_size + max_context_size,
+-        std.heap.page_size_max,
+-    );
++    fn allocationSize(compact: bool) usize {
++        const min_stack_size: usize = if (compact) 520 * 1024 else 60 * 1024 * 1024;
++        return std.mem.alignForward(
++            usize,
++            max_closure_align.max(max_context_align).forward(
++                max_result_align.forward(@sizeOf(Fiber)) + max_result_size + min_stack_size,
++            ) + max_closure_size + max_context_size,
++            std.heap.page_size_max,
++        ) + if (compact) @as(usize, 4096) else 0;
++    }
+@@ -210 +213 @@
+-        return @ptrCast(try ev.allocator().alignedAlloc(u8, .of(Fiber), allocation_size));
++        return @ptrCast(try ev.allocator().alignedAlloc(u8, .of(Fiber), ev.fiber_allocation_size));
+@@ -214 +217 @@
+-        ev.allocator().free(fiber.allocatedSlice());
++        ev.allocator().free(fiber.allocatedSlice(ev.fiber_allocation_size));
+@@ -217 +220 @@
+-    fn allocatedSlice(f: *Fiber) []align(@alignOf(Fiber)) u8 {
++    fn allocatedSlice(f: *Fiber, allocation_size: usize) []align(@alignOf(Fiber)) u8 {
+@@ -221,2 +224,2 @@
+-    fn allocatedEnd(f: *Fiber) [*]u8 {
+-        const allocated_slice = f.allocatedSlice();
++    fn allocatedEnd(f: *Fiber, allocation_size: usize) [*]u8 {
++        const allocated_slice = f.allocatedSlice(allocation_size);
+@@ -471,0 +475 @@
++    compact_stacks: bool = false,
+@@ -506,0 +511 @@
++        .fiber_allocation_size = Fiber.allocationSize(options.compact_stacks),
+@@ -991 +996 @@
+-    fn fromFiber(fiber: *Fiber) *AsyncClosure {
++    fn fromFiber(fiber: *Fiber, allocation_size: usize) *AsyncClosure {
+@@ -993 +998 @@
+-            @intFromPtr(fiber.allocatedEnd()) - Fiber.max_context_size,
++            @intFromPtr(fiber.allocatedEnd(allocation_size)) - Fiber.max_context_size,
+@@ -1067 +1072 @@
+-    const closure: *AsyncClosure = .fromFiber(fiber);
++    const closure: *AsyncClosure = .fromFiber(fiber, ev.fiber_allocation_size);
+@@ -1333 +1338 @@
+-        fn fromFiber(fiber: *Fiber) *Group.AsyncClosure {
++        fn fromFiber(fiber: *Fiber, allocation_size: usize) *Group.AsyncClosure {
+@@ -1335 +1340 @@
+-                @intFromPtr(fiber.allocatedEnd()) - Fiber.max_context_size,
++                @intFromPtr(fiber.allocatedEnd(allocation_size)) - Fiber.max_context_size,
+@@ -1407 +1412 @@
+-    const closure: *Group.AsyncClosure = .fromFiber(fiber);
++    const closure: *Group.AsyncClosure = .fromFiber(fiber, ev.fiber_allocation_size);
+@@ -2137 +2141,0 @@
+-                .net_accept => @panic("TODO implement batched net_accept"),
+@@ -2200 +2203,0 @@
+-        .net_accept => @panic("TODO implement batched net_accept"),

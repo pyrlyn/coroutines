@@ -27,7 +27,7 @@ before the memory/speed work) and
 ns/op and allocator counts). The before/after table with ratios is
 [`bench/results/zbmk-compare.md`](../bench/results/zbmk-compare.md).
 
-Headline on this Linux x86_64 host (4 logical CPUs). Speed = baseline/optimized ns/op
+Historical #38 initial optimization, before the correctness follow-up: headline on that Linux x86_64 host (4 logical CPUs). These measurements include implicit eager spawn, unsafe lock elision, an interior-pointer waiter and a reduced default fiber stack that are not the safe default API. They must not be advertised as results of the corrected runtime. Speed = baseline/optimized ns/op
 or wall; memory = baseline/optimized alloc bytes or peak RSS. Full rows in the compare
 file.
 
@@ -190,3 +190,10 @@ Measured:
 * CPU %: processes use 6–7 cores (593–739%); Io ≈ 3–3.6 cores (304–363%); the state machine
   1.6–4 cores up to N = 1024 and 10 cores at 10,000.
   *Hypothesis:* Io's ~3.3 cores reflect the thread hand-off cost seen in the switch benchmark.
+
+Current corrected measurements and trade-off analysis: [`bench/results/zbmk-corrected-paired.md`](../bench/results/zbmk-corrected-paired.md).
+
+The corrected API offers explicit diagnostic variants: `bench-rt ct pinglocal 0 100000`,
+`bench-rt ct faninlocal 0 200000`, and `bench-mem compact-sem 10000`. These
+are different opt-in APIs and must be reported separately, not relabeled as
+improvements to the original MPMC or unrestricted semaphore cases.
