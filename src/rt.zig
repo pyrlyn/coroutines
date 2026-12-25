@@ -24,8 +24,9 @@
 //! * a task woken by the task that is running goes into the worker's LIFO
 //!   slot and runs next, on the same core, with no wake-up of another
 //!   thread: channel ping-pong never leaves the worker;
-//! * task frames (header + task + result) come from per-worker free lists
-//!   backed by slabs: spawning allocates nothing in steady state.
+//! * task frames (header + task, then Output in the same bytes; canceled is a
+//!   join_waker token) come from per-worker free lists backed by slabs:
+//!   spawning allocates nothing in steady state.
 //!
 //! The runtime uses `std.Io` only to park threads (futex) and nothing else, so
 //! it runs the same on `Io.Threaded` everywhere.
@@ -71,6 +72,12 @@ const REF: u32 = 64;
 
 const join_none: usize = 0;
 const join_done: usize = 1;
+/// Finished by abort / CANCEL; `join_waker` pointers are ≥ 8, so 2 is free.
+const join_canceled: usize = 2;
+
+inline fn joinFinished(jw: usize) bool {
+    return jw == join_done or jw == join_canceled;
+}
 
 /// Type-erased task header at the start of every frame.
 pub const Header = extern struct {
@@ -184,13 +191,13 @@ fn unref(h: *Header) void {
     if (s < 2 * REF or h.state.fetchSub(REF, .acq_rel) < 2 * REF) h.runtime().destroy(h);
 }
 
-fn complete(h: *Header) void {
+fn complete(h: *Header, canceled: bool) void {
     const s = h.state.load(.acquire);
     // Detached and no waker left: nobody else can reach the task.
     if (s < 2 * REF) return h.runtime().destroy(h);
     const r = if (s & ROOT != 0) h.runtime() else null;
-    const jw = h.join_waker.swap(join_done, .acq_rel);
-    if (jw > join_done) wakeWith(@ptrFromInt(jw), REF);
+    const jw = h.join_waker.swap(if (canceled) join_canceled else join_done, .acq_rel);
+    if (jw > join_canceled) wakeWith(@ptrFromInt(jw), REF);
     if (h.state.fetchAdd(COMPLETE -% REF, .acq_rel) < 2 * REF) h.runtime().destroy(h);
     if (r) |rt| {
         // The blockOn handle still held a reference, so the frame is there;
@@ -227,8 +234,10 @@ fn Frame(comptime T: type) type {
     return extern struct {
         const Self = @This();
         header: Header,
-        /// The task until it completes, then its result (the task is gone).
-        body: extern union { task: Raw(T), result: Raw(Result(T)) },
+        /// The task until it completes, then its `Output`. Canceled is stored
+        /// in `join_waker` (`join_canceled`), not as an error union, so a tiny
+        /// task fits in a 32-byte frame instead of 64.
+        body: extern union { task: Raw(T), output: Raw(T.Output) },
 
         const size = @sizeOf(Self);
         const class: u8 = classFor(size, @alignOf(Self));
@@ -237,13 +246,13 @@ fn Frame(comptime T: type) type {
         fn task(f: *Self) *T {
             return @ptrCast(&f.body.task);
         }
-        fn result(f: *Self) *Result(T) {
-            return @ptrCast(&f.body.result);
+        fn output(f: *Self) *T.Output {
+            return @ptrCast(&f.body.output);
         }
-        fn finish(f: *Self, r: Result(T)) void {
+        fn finish(f: *Self, canceled: bool, value: T.Output) void {
             if (@hasDecl(T, "deinit")) f.task().deinit();
-            f.result().* = r;
-            complete(&f.header);
+            if (!canceled) f.output().* = value;
+            complete(&f.header, canceled);
         }
 
         fn run(h: *Header) void {
@@ -251,10 +260,10 @@ fn Frame(comptime T: type) type {
             // SCHEDULED -> RUNNING in one RMW (bit 0 set, bit 1 clear).
             const s = h.state.fetchAdd(RUNNING - SCHEDULED, .acquire);
             std.debug.assert(s & SCHEDULED != 0 and s & (RUNNING | COMPLETE) == 0);
-            if (s & CANCEL != 0) return f.finish(error.Canceled);
+            if (s & CANCEL != 0) return f.finish(true, undefined);
             var cx: Context = .{ .header = h };
             switch (f.task().poll(&cx)) {
-                .ready => |v| f.finish(v),
+                .ready => |v| f.finish(false, v),
                 .pending => afterPending(h, cx.requeue),
             }
         }
@@ -279,13 +288,13 @@ pub fn JoinHandle(comptime T: type) type {
             const h = self.header.?;
             const me = @intFromPtr(cx.header);
             var jw = h.join_waker.load(.acquire);
-            while (jw != join_done) {
+            while (!joinFinished(jw)) {
                 if (jw == me) return .pending;
                 // Nobody waits yet, or the task that waited gave the handle
                 // away: this task takes over.
                 _ = cx.header.state.fetchAdd(REF, .monotonic);
                 jw = h.join_waker.cmpxchgStrong(jw, me, .acq_rel, .acquire) orelse {
-                    if (jw != join_none) unref(@ptrFromInt(jw));
+                    if (jw > join_canceled) unref(@ptrFromInt(jw));
                     return .pending;
                 };
                 _ = cx.header.state.fetchSub(REF, .monotonic); // we are running: not the last ref
@@ -306,7 +315,7 @@ pub fn JoinHandle(comptime T: type) type {
             if (t.sleepUntil(cx, deadline) == .pending) return .pending;
             const h = self.header.?;
             if (h.join_waker.cmpxchgStrong(@intFromPtr(cx.header), join_none, .acq_rel, .acquire)) |actual| {
-                std.debug.assert(actual == join_done);
+                std.debug.assert(joinFinished(actual));
                 return .{ .ready = self.take() };
             }
             _ = cx.header.state.fetchSub(REF, .monotonic); // running: not the last ref
@@ -316,18 +325,21 @@ pub fn JoinHandle(comptime T: type) type {
         /// Non-blocking check; null while running.
         pub fn tryResult(self: *Self) ?Result(T) {
             const h = self.header.?;
-            if (h.join_waker.load(.acquire) != join_done) return null;
+            if (!joinFinished(h.join_waker.load(.acquire))) return null;
             return self.take();
         }
 
         pub fn isFinished(self: *const Self) bool {
-            return self.header.?.join_waker.load(.acquire) == join_done;
+            return joinFinished(self.header.?.join_waker.load(.acquire));
         }
 
         fn take(self: *Self) Result(T) {
             const h = self.header.?;
             const f: *Frame(T) = @alignCast(@fieldParentPtr("header", h));
-            const r = f.result().*;
+            const r: Result(T) = if (h.join_waker.load(.acquire) == join_canceled)
+                error.Canceled
+            else
+                f.output().*;
             self.header = null;
             unref(h);
             return r;
@@ -355,8 +367,8 @@ pub fn JoinHandle(comptime T: type) type {
 
 // ---------------------------------------------------------------- frames ---
 
-/// Close enough together to waste little: most tasks are far below 256 B.
-const classes = [_]usize{ 64, 80, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 8128, 16256 };
+/// Close enough together to waste little. 32 B is a header plus a u64 (Tiny).
+const classes = [_]usize{ 32, 48, 64, 80, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 8128, 16256 };
 const n_classes = classes.len;
 const big_class: u8 = 0xff;
 const slab_bytes = 64 * 1024;
@@ -502,6 +514,10 @@ const Worker = struct {
 };
 
 threadlocal var tl_worker: ?*Worker = null;
+/// Nested eager polls of spawned tasks on this worker. Beyond `max_eager_depth`
+/// the spawn is queued, so a spawn-join chain cannot blow the OS stack.
+threadlocal var spawn_depth: u8 = 0;
+const max_eager_depth: u8 = 16;
 
 /// Options for `Runtime.init`.
 pub const Options = struct {
@@ -661,6 +677,20 @@ pub const Runtime = struct {
         };
         f.task().* = task;
         if (track_live) _ = r.live.fetchAdd(1, .monotonic);
+        // Run now on this worker when the caller holds a join handle: a Tiny
+        // that is ready never enters a queue (spawn+join is a call). Detached
+        // tasks stay queued so a long poll can still publish them for steal
+        // (the monitor test) and so fan-out is stealable.
+        if (handle) {
+            if (tl_worker) |w| {
+                if (w.rt == r and spawn_depth < max_eager_depth) {
+                    spawn_depth += 1;
+                    defer spawn_depth -= 1;
+                    F.vtable.run(&f.header);
+                    return &f.header;
+                }
+            }
+        }
         r.schedule(&f.header, .spawn);
         return &f.header;
     }
@@ -673,14 +703,16 @@ pub const Runtime = struct {
     pub fn blockOn(r: *Runtime, comptime T: type, task: T) (Allocator.Error || error{Canceled})!T.Output {
         if (tl_worker) |w| std.debug.assert(w.rt != r);
         r.root_done.store(0, .release);
-        var h: JoinHandle(T) = .{ .header = try r.spawnInner(T, task, true, true) };
         if (r.opts.current_thread) {
             const prev = tl_worker;
             defer tl_worker = prev;
-            r.workerLoop(&r.workers[0], &r.root_done);
-        } else {
-            while (r.root_done.load(.acquire) == 0) r.io.futexWaitUncancelable(u32, &r.root_done.raw, 0);
+            tl_worker = &r.workers[0];
+            var h: JoinHandle(T) = .{ .header = try r.spawnInner(T, task, true, true) };
+            if (r.root_done.load(.acquire) == 0) r.workerLoop(&r.workers[0], &r.root_done);
+            return h.tryResult().?;
         }
+        var h: JoinHandle(T) = .{ .header = try r.spawnInner(T, task, true, true) };
+        while (r.root_done.load(.acquire) == 0) r.io.futexWaitUncancelable(u32, &r.root_done.raw, 0);
         return h.tryResult().?;
     }
 
@@ -693,8 +725,10 @@ pub const Runtime = struct {
                 if (w.lifo) |prev| {
                     w.lifo = h;
                     w.queue.push(prev, r, overflowToInjector);
-                    w.queue.publish();
-                    r.notifyParked();
+                    if (r.workers.len > 1) {
+                        w.queue.publish();
+                        r.notifyParked();
+                    }
                 } else w.lifo = h;
                 return;
             }
@@ -702,8 +736,9 @@ pub const Runtime = struct {
             // Publish in batches; `runTask` publishes the rest after the poll.
             // A lone task is most likely run by this worker as soon as the
             // current one waits for it (spawn + join): waking another thread
-            // for it would cost a futex syscall per spawn.
-            if (w.queue.unpublished() >= publish_batch) {
+            // for it would cost a futex syscall per spawn. One worker: nobody
+            // steals, so the seq_cst store is wasted.
+            if (r.workers.len > 1 and w.queue.unpublished() >= publish_batch) {
                 w.queue.publish();
                 r.notifyParked();
             }
@@ -851,7 +886,7 @@ pub const Runtime = struct {
         t.vtable().run(t);
         if (track) w.poll_seq.store(w.poll_seq.raw +% 1, .monotonic);
         w.polling = false;
-        if (w.queue.unpublished() != 0) {
+        if (w.queue.unpublished() != 0 and r.workers.len > 1) {
             w.queue.publish();
             if (w.queue.ownerLen() > 1 or w.lifo != null) r.notifyParked();
         }
@@ -872,7 +907,7 @@ pub const Runtime = struct {
         }
         w.lifo_streak = 0;
         if (w.queue.pop()) |t| {
-            if (w.queue.ownerLen() != 0) {
+            if (r.workers.len > 1 and w.queue.ownerLen() != 0) {
                 w.queue.publish();
                 r.notifyParked();
             }
@@ -891,8 +926,10 @@ pub const Runtime = struct {
             it = t.next;
             w.queue.push(t, r, overflowToInjector);
         }
-        w.queue.publish();
-        if (got > 1) r.notifyParked();
+        if (r.workers.len > 1) {
+            w.queue.publish();
+            if (got > 1) r.notifyParked();
+        }
         return first;
     }
 

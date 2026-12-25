@@ -253,7 +253,9 @@ const Fiber = struct {
     const max_result_size = max_result_align.forward(512);
     /// This includes any stack realignments that need to happen, and also the
     /// initial frame return address slot and argument frame, depending on target.
-    const min_stack_size = 60 * 1024 * 1024;
+    /// 60 MiB in upstream; spindle uses 512 KiB so a group of fibers does not
+    /// mmap a gigabyte. Tasks that need more should not run on this backend.
+    const min_stack_size = 512 * 1024;
     const max_context_align: Alignment = .@"16";
     const max_context_size = max_context_align.forward(1024);
     const max_closure_size: usize = @sizeOf(AsyncClosure);
