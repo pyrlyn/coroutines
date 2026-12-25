@@ -269,6 +269,13 @@ pub fn Channel(comptime T: type) type {
             return if (c.closed) error.Closed else error.Empty;
         }
 
+        /// Index of the `n`th buffered value, `n <= buf.len`. No division:
+        /// this runs with the lock held.
+        inline fn slot(c: *const Self, n: usize) usize {
+            const i = c.head + n;
+            return if (i >= c.buf.len) i - c.buf.len else i;
+        }
+
         /// Hands `v` to a waiting receiver.
         fn handOver(c: *Self, r: *RecvWaiter, v: T) void {
             r.value = v;
@@ -285,7 +292,7 @@ pub fn Channel(comptime T: type) type {
                 return true;
             }
             if (c.len < c.buf.len) {
-                c.buf[(c.head + c.len) % c.buf.len] = v;
+                c.buf[c.slot(c.len)] = v;
                 c.len += 1;
                 c.lock.unlock();
                 return true;
@@ -300,9 +307,9 @@ pub fn Channel(comptime T: type) type {
             var v: T = undefined;
             if (c.len > 0) {
                 v = c.buf[c.head];
-                c.head = (c.head + 1) % c.buf.len;
+                c.head = c.slot(1);
                 if (s) |w| {
-                    c.buf[(c.head + c.len - 1) % c.buf.len] = w.value;
+                    c.buf[c.slot(c.len - 1)] = w.value;
                 } else c.len -= 1;
             } else {
                 v = (s orelse return null).value; // rendezvous

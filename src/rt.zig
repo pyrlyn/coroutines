@@ -15,8 +15,9 @@
 //! or when the task is aborted (unregister waiters there).
 //!
 //! Scheduler (the tokio / Go design, in Zig):
-//! * a persistent pool of workers; an idle worker spins briefly, then parks
-//!   on a futex; at most half of the workers search for work at a time;
+//! * a persistent pool of workers, started on demand; an idle worker spins
+//!   briefly, then parks on a futex; at most half of the workers search for
+//!   work at a time;
 //! * each worker owns a 256-slot FIFO run queue; idle workers steal half of a
 //!   random victim's queue; a shared injector takes tasks from outside the
 //!   runtime and overflow;
@@ -64,47 +65,65 @@ const NOTIFIED: u32 = 4; // woken while running: requeue after this poll
 const COMPLETE: u32 = 8; // finished; never polled again
 const CANCEL: u32 = 16; // abort requested
 const ROOT: u32 = 32; // spawned by blockOn (fixed at spawn)
+/// The rest of the word counts references, so that finishing a task or waking
+/// one and dropping the reference is one atomic operation.
+const REF: u32 = 64;
 
 const join_none: usize = 0;
 const join_done: usize = 1;
 
 /// Type-erased task header at the start of every frame.
-pub const Header = struct {
+pub const Header = extern struct {
+    /// State bits and reference count.
     state: std.atomic.Value(u32),
-    refs: std.atomic.Value(u32),
+    /// The task type's `VTable`, as a distance from `anchor`: 4 bytes instead
+    /// of 8, and no relocation.
+    vt: u32,
     /// Run-queue / injector / free-list link.
     next: ?*Header = null,
-    vtable: *const VTable,
-    rt: *Runtime,
     /// 0 = nobody waits, 1 = complete, else the joiner's `*Header` (holding a ref).
     join_waker: std.atomic.Value(usize),
+
+    inline fn vtable(h: *const Header) *const VTable {
+        const d: isize = @as(i32, @bitCast(h.vt));
+        return @ptrFromInt(@intFromPtr(&anchor) +% @as(usize, @bitCast(d)));
+    }
+    /// The runtime is recorded once per block, not in every task.
+    pub inline fn runtime(h: *const Header) *Runtime {
+        const block: *const Block = @ptrFromInt(@intFromPtr(h) & ~@as(usize, slab_bytes - 1));
+        return block.rt;
+    }
 };
 
 const VTable = struct {
     run: *const fn (*Header) void,
     class: u8,
-    size: usize,
-    /// Offset of the header in the frame (Zig may reorder struct fields).
-    header_offset: usize,
+
+    inline fn distance(vt: *const VTable) u32 {
+        const d: isize = @bitCast(@intFromPtr(vt) -% @intFromPtr(&anchor));
+        return @bitCast(std.math.cast(i32, d) orelse @panic("rt: program image over 2 GiB"));
+    }
 };
+const anchor: VTable = .{ .run = undefined, .class = 0 };
 
 /// Handed to `poll`. Identifies the running task.
 pub const Context = struct {
     header: *Header,
+    requeue: bool = false,
 
     /// A waker for this task (takes a reference; call `wake` or `deinit`).
     pub fn waker(cx: *Context) Waker {
-        _ = cx.header.refs.fetchAdd(1, .monotonic);
+        _ = cx.header.state.fetchAdd(REF, .monotonic);
         return .{ .header = cx.header };
     }
 
     /// Asks to be polled again after other ready tasks. Return `.pending` after this.
     pub fn yieldNow(cx: *Context) void {
-        wakeHeader(cx.header);
+        cx.requeue = true;
     }
 
     pub fn runtime(cx: *Context) *Runtime {
-        return cx.header.rt;
+        return cx.header.runtime();
     }
 };
 
@@ -115,14 +134,13 @@ pub const Waker = struct {
 
     /// Wakes and releases.
     pub fn wake(w: Waker) void {
-        wakeHeader(w.header);
-        unref(w.header);
+        wakeWith(w.header, REF);
     }
     pub fn wakeByRef(w: *const Waker) void {
         wakeHeader(w.header);
     }
     pub fn clone(w: *const Waker) Waker {
-        _ = w.header.refs.fetchAdd(1, .monotonic);
+        _ = w.header.state.fetchAdd(REF, .monotonic);
         return w.*;
     }
     pub fn deinit(w: Waker) void {
@@ -133,56 +151,63 @@ pub const Waker = struct {
 /// Internal: wake without a reference. Callers guarantee `h` is alive (it is
 /// registered in a structure it must leave before it can finish).
 pub fn wakeHeader(h: *Header) void {
+    wakeWith(h, 0);
+}
+
+/// Wakes, and drops `refs` (0 or `REF`) in the same step.
+inline fn wakeWith(h: *Header, refs: u32) void {
     var s = h.state.load(.acquire);
     std.debug.assert(s != FREE);
     while (true) {
-        if (s & COMPLETE != 0) return;
+        if (s & COMPLETE != 0) {
+            if (refs != 0) unref(h);
+            return;
+        }
         const running = s & RUNNING != 0;
         const next = s | if (running) NOTIFIED else SCHEDULED;
         // Also when the bit is set already: a plain load could be ordered
         // before the caller's writes, and the poll that is about to start
         // would miss them. The read-modify-write either comes before the
         // worker's (which then sees the writes) or fails and looks again.
-        s = h.state.cmpxchgWeak(s, next, .acq_rel, .acquire) orelse {
-            if (next != s and !running) h.rt.schedule(h, .wake);
+        // The task's own reference keeps the count above zero.
+        s = h.state.cmpxchgWeak(s, next - refs, .acq_rel, .acquire) orelse {
+            if (next != s and !running) h.runtime().schedule(h, .wake);
             return;
         };
     }
 }
 
 fn unref(h: *Header) void {
-    std.debug.assert(h.state.load(.monotonic) != FREE);
-    if (h.refs.fetchSub(1, .acq_rel) == 1) h.rt.destroy(h);
+    const s = h.state.load(.acquire);
+    std.debug.assert(s != FREE);
+    // The only reference left is ours: nobody can take another one.
+    if (s < 2 * REF or h.state.fetchSub(REF, .acq_rel) < 2 * REF) h.runtime().destroy(h);
 }
 
 fn complete(h: *Header) void {
-    const prev = h.state.swap(COMPLETE, .acq_rel);
+    const s = h.state.load(.acquire);
+    // Detached and no waker left: nobody else can reach the task.
+    if (s < 2 * REF) return h.runtime().destroy(h);
+    const r = if (s & ROOT != 0) h.runtime() else null;
     const jw = h.join_waker.swap(join_done, .acq_rel);
-    if (jw > join_done) {
-        const j: *Header = @ptrFromInt(jw);
-        wakeHeader(j);
-        unref(j);
+    if (jw > join_done) wakeWith(@ptrFromInt(jw), REF);
+    if (h.state.fetchAdd(COMPLETE -% REF, .acq_rel) < 2 * REF) h.runtime().destroy(h);
+    if (r) |rt| {
+        // The blockOn handle still held a reference, so the frame is there;
+        // once root_done is set the caller may free it.
+        rt.root_done.store(1, .release);
+        rt.io.futexWake(u32, &rt.root_done.raw, 1);
     }
-    if (prev & ROOT != 0) {
-        // The blockOn handle still holds a reference, so this does not free
-        // the frame; once root_done is set the caller may free it.
-        const r = h.rt;
-        unref(h);
-        r.root_done.store(1, .release);
-        r.io.futexWake(u32, &r.root_done.raw, 1);
-        return;
-    }
-    unref(h);
 }
 
 /// After a `.pending` poll: back to idle, or requeue if woken meanwhile.
-fn afterPending(h: *Header) void {
+fn afterPending(h: *Header, requeue: bool) void {
     var s = h.state.load(.acquire);
     while (true) {
-        if (s & NOTIFIED != 0) {
+        if (requeue or s & NOTIFIED != 0) {
             const ns = (s & ~(RUNNING | NOTIFIED)) | SCHEDULED;
             s = h.state.cmpxchgWeak(s, ns, .acq_rel, .acquire) orelse {
-                h.rt.schedule(h, .requeue);
+                h.runtime().schedule(h, .requeue);
                 return;
             };
         } else {
@@ -199,15 +224,15 @@ pub fn Result(comptime T: type) type {
 fn Frame(comptime T: type) type {
     if (!@hasDecl(T, "poll") or !@hasDecl(T, "Output"))
         @compileError(@typeName(T) ++ " must declare `pub const Output` and `pub fn poll(*T, *rt.Context) rt.Poll(Output)`");
-    return struct {
+    return extern struct {
         const Self = @This();
         header: Header,
         /// The task until it completes, then its result (the task is gone).
         body: extern union { task: Raw(T), result: Raw(Result(T)) },
 
         const size = @sizeOf(Self);
-        const class: u8 = classFor(size);
-        const vtable: VTable = .{ .run = run, .class = class, .size = size, .header_offset = @offsetOf(Self, "header") };
+        const class: u8 = classFor(size, @alignOf(Self));
+        const vtable: VTable = .{ .run = run, .class = class };
 
         fn task(f: *Self) *T {
             return @ptrCast(&f.body.task);
@@ -230,7 +255,7 @@ fn Frame(comptime T: type) type {
             var cx: Context = .{ .header = h };
             switch (f.task().poll(&cx)) {
                 .ready => |v| f.finish(v),
-                .pending => afterPending(h),
+                .pending => afterPending(h, cx.requeue),
             }
         }
     };
@@ -258,12 +283,12 @@ pub fn JoinHandle(comptime T: type) type {
                 if (jw == me) return .pending;
                 // Nobody waits yet, or the task that waited gave the handle
                 // away: this task takes over.
-                _ = cx.header.refs.fetchAdd(1, .monotonic);
+                _ = cx.header.state.fetchAdd(REF, .monotonic);
                 jw = h.join_waker.cmpxchgStrong(jw, me, .acq_rel, .acquire) orelse {
                     if (jw != join_none) unref(@ptrFromInt(jw));
                     return .pending;
                 };
-                _ = cx.header.refs.fetchSub(1, .monotonic); // we are running: not the last ref
+                _ = cx.header.state.fetchSub(REF, .monotonic); // we are running: not the last ref
             }
             return .{ .ready = self.take() };
         }
@@ -284,7 +309,7 @@ pub fn JoinHandle(comptime T: type) type {
                 std.debug.assert(actual == join_done);
                 return .{ .ready = self.take() };
             }
-            _ = cx.header.refs.fetchSub(1, .monotonic); // running: not the last ref
+            _ = cx.header.state.fetchSub(REF, .monotonic); // running: not the last ref
             return .{ .ready = error.Timeout };
         }
 
@@ -330,14 +355,19 @@ pub fn JoinHandle(comptime T: type) type {
 
 // ---------------------------------------------------------------- frames ---
 
-const classes = [_]usize{ 64, 128, 256, 512, 1024, 2048, 4096 };
+/// Close enough together to waste little: most tasks are far below 256 B.
+const classes = [_]usize{ 64, 80, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048, 3072, 4096, 8128, 16256 };
 const n_classes = classes.len;
 const big_class: u8 = 0xff;
 const slab_bytes = 64 * 1024;
 const local_free_max = 256;
 
-fn classFor(comptime size: usize) u8 {
-    for (classes, 0..) |c, i| if (size <= c) return @intCast(i);
+/// Alignment of the frames of a class (they are packed).
+fn classAlign(size: usize) usize {
+    return @min(cache_line, @as(usize, 1) << @intCast(@ctz(size)));
+}
+fn classFor(comptime size: usize, comptime alignment: usize) u8 {
+    for (classes, 0..) |c, i| if (size <= c and alignment <= classAlign(c)) return @intCast(i);
     return big_class;
 }
 
@@ -347,6 +377,11 @@ const FREE: u32 = 0xF7EE0000;
 const FreeList = struct {
     head: ?*Header = null,
     count: usize = 0,
+    /// Frames of the newest slab that were never used. They are handed out
+    /// one by one, so memory nobody needed is never touched.
+    fresh: usize = 0,
+    fresh_end: usize = 0,
+
     fn push(l: *FreeList, h: *Header) void {
         if (std.debug.runtime_safety) h.state.raw = FREE;
         h.next = l.head;
@@ -360,20 +395,24 @@ const FreeList = struct {
         l.count -= 1;
         return h;
     }
+    fn popFresh(l: *FreeList, size: usize) ?*Header {
+        if (l.fresh == l.fresh_end) return null;
+        const h: *Header = @ptrFromInt(l.fresh);
+        l.fresh += size;
+        return h;
+    }
 };
 
-const Slab = struct { next: ?*Slab, bytes: []align(cache_line) u8 };
+/// Start of every `slab_bytes`-aligned block of frames (a slab, or one
+/// `big_class` frame): what the frames have in common.
+const Block = struct {
+    rt: *Runtime,
+    prev: ?*Block = null,
+    next: ?*Block,
+    /// The allocation to free; empty for a slab inside a larger one.
+    bytes: []align(slab_bytes) u8,
 
-/// Trails a `big_class` frame, so that `Runtime.deinit` finds the frames of
-/// tasks that never finished.
-const BigNode = struct {
-    prev: ?*BigNode = null,
-    next: ?*BigNode,
-    bytes: []align(cache_line) u8,
-
-    fn offset(size: usize) usize {
-        return std.mem.alignForward(usize, size, @alignOf(BigNode));
-    }
+    const big_offset = std.mem.alignForward(usize, @sizeOf(Block), cache_line);
 };
 
 // ------------------------------------------------------------- injector ---
@@ -424,6 +463,8 @@ const Idle = struct {
     /// Stack of parked worker indices (guarded by `mutex`).
     stack: []u32 = &.{},
     is_idle: []bool = &.{},
+    /// Workers whose thread could not be started; they are out of the game.
+    failed: std.atomic.Value(u32) = .init(0),
 };
 
 // --------------------------------------------------------------- worker ---
@@ -434,6 +475,9 @@ const Worker = struct {
     queue: LocalQueue = .{},
     rt: *Runtime align(cache_line),
     index: u32,
+    /// Its thread; null until work first needs it (guarded by `Idle.mutex`).
+    /// Workers without one sit at the bottom of the idle stack.
+    thread: ?std.Thread = null,
     /// Runs next. Owner-only, like tokio's LIFO slot: the monitor does not
     /// take it, so a plain pointer stays off the atomic path.
     lifo: ?*Header = null,
@@ -487,27 +531,29 @@ pub const Runtime = struct {
     io: Io,
     opts: Options,
     workers: []Worker,
-    threads: []std.Thread,
     injector: Injector = .{},
     idle: Idle = .{},
     shutdown_flag: std.atomic.Value(bool) = .init(false),
     root_done: std.atomic.Value(u32) = .init(0),
     pool_mutex: Io.Mutex = .init,
     pool: [n_classes]FreeList = @splat(.{}),
-    slabs: ?*Slab = null,
+    slabs: ?*Block = null,
+    /// Slabs of the newest allocation that are not in use yet.
+    fresh_slabs: []align(slab_bytes) u8 = &.{},
+    n_slabs: usize = 0,
     /// Frames of live `big_class` tasks (guarded by `pool_mutex`).
-    big: ?*BigNode = null,
+    big: ?*Block = null,
     /// Live task frames (debug builds only; for leak checks).
     live: std.atomic.Value(usize) = .init(0),
     drv: driver_mod.Driver = undefined,
 
     const track_live = std.debug.runtime_safety;
 
-    /// Starts the workers. `r` must not move afterwards. `gpa` must be
-    /// thread-safe.
+    /// Starts one worker; the others start when there is work for them. `r`
+    /// must not move afterwards. `gpa` must be thread-safe.
     pub fn init(r: *Runtime, gpa: Allocator, io: Io, opts: Options) !void {
         const n: usize = if (opts.current_thread) 1 else if (opts.workers == 0) (std.Thread.getCpuCount() catch 1) else opts.workers;
-        r.* = .{ .gpa = gpa, .io = io, .opts = opts, .workers = &.{}, .threads = &.{} };
+        r.* = .{ .gpa = gpa, .io = io, .opts = opts, .workers = &.{} };
         r.drv.init(r);
         r.workers = try gpa.alignedAlloc(Worker, .fromByteUnits(cache_line), n);
         errdefer gpa.free(r.workers);
@@ -518,16 +564,17 @@ pub const Runtime = struct {
         errdefer gpa.free(r.idle.is_idle);
         @memset(r.idle.is_idle, false);
         if (opts.current_thread) return;
-        r.threads = try gpa.alloc(std.Thread, n);
-        var started: usize = 0;
-        errdefer {
-            r.shutdown();
-            for (r.threads[0..started]) |t| t.join();
-            gpa.free(r.threads);
+        // The lowest index on top: it starts first.
+        for (1..n) |k| {
+            r.idle.stack[k - 1] = @intCast(n - k);
+            r.idle.is_idle[k] = true;
         }
-        while (started < n) : (started += 1) {
-            r.threads[started] = try std.Thread.spawn(.{ .stack_size = opts.stack_size }, workerMain, .{&r.workers[started]});
-        }
+        r.idle.num_idle.raw = @intCast(n - 1);
+        try r.startWorker(&r.workers[0]);
+    }
+
+    fn startWorker(r: *Runtime, w: *Worker) std.Thread.SpawnError!void {
+        w.thread = try std.Thread.spawn(.{ .stack_size = r.opts.stack_size }, workerMain, .{w});
     }
 
     /// Stops and joins the workers and frees all memory. Tasks still
@@ -536,9 +583,8 @@ pub const Runtime = struct {
         // Workers first: a task in its last poll may still arm a timer or
         // submit blocking work, which starts the driver's threads.
         r.shutdown();
-        for (r.threads) |t| t.join();
+        for (r.workers) |*w| if (w.thread) |t| t.join();
         r.drv.deinit();
-        if (r.threads.len > 0) r.gpa.free(r.threads);
         while (r.big) |b| {
             r.big = b.next;
             r.gpa.free(b.bytes);
@@ -554,7 +600,12 @@ pub const Runtime = struct {
     }
 
     fn shutdown(r: *Runtime) void {
-        r.shutdown_flag.store(true, .seq_cst);
+        {
+            // Under the lock: no worker starts after this.
+            r.idle.mutex.lockUncancelable(r.io);
+            defer r.idle.mutex.unlock(r.io);
+            r.shutdown_flag.store(true, .seq_cst);
+        }
         for (r.workers) |*w| {
             w.park_word.store(1, .release);
             r.io.futexWake(u32, &w.park_word.raw, 1);
@@ -573,7 +624,7 @@ pub const Runtime = struct {
 
     /// Whether some worker is not parked.
     pub fn anyWorkerAwake(r: *Runtime) bool {
-        return r.idle.num_idle.load(.seq_cst) < r.workers.len;
+        return r.idle.num_idle.load(.seq_cst) + r.idle.failed.load(.monotonic) < r.workers.len;
     }
 
     /// Times the monitor made a stuck worker's private tasks stealable.
@@ -604,10 +655,8 @@ pub const Runtime = struct {
         const mem = try r.allocFrame(F.class, F.size);
         const f: *F = @ptrCast(@alignCast(mem));
         f.header = .{
-            .state = .init(if (root) SCHEDULED | ROOT else SCHEDULED),
-            .refs = .init(if (handle) 2 else 1),
-            .vtable = &F.vtable,
-            .rt = r,
+            .state = .init((if (root) SCHEDULED | ROOT else SCHEDULED) + if (handle) 2 * REF else REF),
+            .vt = F.vtable.distance(),
             .join_waker = .init(join_none),
         };
         f.task().* = task;
@@ -673,24 +722,25 @@ pub const Runtime = struct {
 
     fn allocFrame(r: *Runtime, class: u8, size: usize) Allocator.Error!*anyopaque {
         if (class == big_class) {
-            const off = BigNode.offset(size);
-            const m = try r.gpa.alignedAlloc(u8, .fromByteUnits(cache_line), off + @sizeOf(BigNode));
-            const b: *BigNode = @ptrCast(@alignCast(m.ptr + off));
+            const m = try r.gpa.alignedAlloc(u8, .fromByteUnits(slab_bytes), Block.big_offset + size);
+            const b: *Block = @ptrCast(m.ptr);
             r.pool_mutex.lockUncancelable(r.io);
             defer r.pool_mutex.unlock(r.io);
-            b.* = .{ .next = r.big, .bytes = m };
+            b.* = .{ .rt = r, .next = r.big, .bytes = m };
             if (r.big) |n| n.prev = b;
             r.big = b;
-            return m.ptr;
+            return m.ptr + Block.big_offset;
         }
         if (tl_worker) |w| if (w.rt == r) {
-            if (w.free[class].pop()) |h| return h;
+            const l = &w.free[class];
+            if (l.pop() orelse l.popFresh(classes[class])) |h| return h;
             return r.refill(&w.free[class], class);
         };
         r.pool_mutex.lockUncancelable(r.io);
         defer r.pool_mutex.unlock(r.io);
-        if (r.pool[class].pop()) |h| return h;
-        return r.newSlabLocked(null, class);
+        const l = &r.pool[class];
+        if (l.pop() orelse l.popFresh(classes[class])) |h| return h;
+        return r.newSlabLocked(l, class);
     }
 
     fn refill(r: *Runtime, local: *FreeList, class: u8) Allocator.Error!*anyopaque {
@@ -703,29 +753,33 @@ pub const Runtime = struct {
         return r.newSlabLocked(local, class);
     }
 
-    fn newSlabLocked(r: *Runtime, local: ?*FreeList, class: u8) Allocator.Error!*anyopaque {
-        const fsize = classes[class];
-        const frames = @max(16, slab_bytes / fsize);
-        const bytes = try r.gpa.alignedAlloc(u8, .fromByteUnits(cache_line), fsize * frames + @sizeOf(Slab));
-        const slab: *Slab = @ptrCast(@alignCast(bytes.ptr + fsize * frames));
-        slab.* = .{ .next = r.slabs, .bytes = bytes };
-        r.slabs = slab;
-        const list = local orelse &r.pool[class];
-        // Push in reverse so frames are handed out in address order.
-        var i: usize = frames - 1;
-        while (i >= 1) : (i -= 1) list.push(@ptrCast(@alignCast(bytes.ptr + i * fsize)));
-        return bytes.ptr;
+    fn newSlabLocked(r: *Runtime, list: *FreeList, class: u8) Allocator.Error!*anyopaque {
+        if (r.fresh_slabs.len == 0) {
+            // Ask for more at a time as the program grows.
+            const n = std.math.clamp(r.n_slabs, 1, 16);
+            const bytes = try r.gpa.alignedAlloc(u8, .fromByteUnits(slab_bytes), n * slab_bytes);
+            r.n_slabs += n;
+            const first: *Block = @ptrCast(bytes.ptr);
+            first.* = .{ .rt = r, .next = r.slabs, .bytes = bytes };
+            r.slabs = first;
+            r.fresh_slabs = bytes;
+        }
+        const base = r.fresh_slabs.ptr;
+        r.fresh_slabs = @alignCast(r.fresh_slabs[slab_bytes..]);
+        const block: *Block = @ptrCast(base);
+        if (block != r.slabs) block.* = .{ .rt = r, .next = null, .bytes = &.{} };
+        const size = classes[class];
+        const offset = std.mem.alignForward(usize, @sizeOf(Block), classAlign(size));
+        list.fresh = @intFromPtr(base) + offset;
+        list.fresh_end = list.fresh + (slab_bytes - offset) / size * size;
+        return list.popFresh(size).?;
     }
 
     fn destroy(r: *Runtime, h: *Header) void {
-        std.debug.assert(h.state.load(.monotonic) & COMPLETE != 0);
         if (track_live) _ = r.live.fetchSub(1, .monotonic);
-        const vt = h.vtable;
-        // Free lists hold frame base addresses, viewed as a `Header`.
-        const base: *Header = @ptrFromInt(@intFromPtr(h) - vt.header_offset);
-        if (vt.class == big_class) {
-            const p: [*]u8 = @ptrCast(base);
-            const b: *BigNode = @ptrCast(@alignCast(p + BigNode.offset(vt.size)));
+        const class = h.vtable().class;
+        if (class == big_class) {
+            const b: *Block = @ptrFromInt(@intFromPtr(h) - Block.big_offset);
             {
                 r.pool_mutex.lockUncancelable(r.io);
                 defer r.pool_mutex.unlock(r.io);
@@ -736,23 +790,24 @@ pub const Runtime = struct {
             return;
         }
         if (tl_worker) |w| if (w.rt == r) {
-            const l = &w.free[vt.class];
-            l.push(base);
+            const l = &w.free[class];
+            l.push(h);
             if (l.count > local_free_max) {
                 r.pool_mutex.lockUncancelable(r.io);
                 defer r.pool_mutex.unlock(r.io);
-                while (l.count > local_free_max / 2) r.pool[vt.class].push(l.pop().?);
+                while (l.count > local_free_max / 2) r.pool[class].push(l.pop().?);
             }
             return;
         };
         r.pool_mutex.lockUncancelable(r.io);
         defer r.pool_mutex.unlock(r.io);
-        r.pool[vt.class].push(base);
+        r.pool[class].push(h);
     }
 
     // ---- workers
 
     fn workerMain(w: *Worker) void {
+        w.rt.drv.workerBusy();
         w.rt.workerLoop(w, null);
     }
 
@@ -793,7 +848,7 @@ pub const Runtime = struct {
         // so spawn / ping-pong / yield do not pay two atomics per poll.
         const track = r.drv.isStarted();
         if (track) w.poll_seq.store(w.poll_seq.raw +% 1, .monotonic);
-        t.vtable.run(t);
+        t.vtable().run(t);
         if (track) w.poll_seq.store(w.poll_seq.raw +% 1, .monotonic);
         w.polling = false;
         if (w.queue.unpublished() != 0) {
@@ -909,24 +964,41 @@ pub const Runtime = struct {
         return true;
     }
 
-    /// Wakes one parked worker as a searcher, unless one already searches.
+    /// Gets one more worker going as a searcher, unless one already searches:
+    /// wakes a parked one, or starts the thread of one that never ran.
     pub fn notifyParked(r: *Runtime) void {
         if (r.idle.searching.load(.seq_cst) != 0) return;
         if (r.idle.num_idle.load(.seq_cst) == 0) return;
-        r.idle.mutex.lockUncancelable(r.io);
-        const n = r.idle.num_idle.load(.monotonic);
-        if (n == 0 or r.idle.searching.load(.seq_cst) != 0) {
-            r.idle.mutex.unlock(r.io);
-            return;
-        }
-        const idx = r.idle.stack[n - 1];
-        r.idle.is_idle[idx] = false;
-        _ = r.idle.num_idle.fetchSub(1, .seq_cst);
-        _ = r.idle.searching.fetchAdd(1, .seq_cst);
-        r.idle.mutex.unlock(r.io);
-        const v = &r.workers[idx];
+        const v = r.claimIdle() orelse return;
         v.park_word.store(1, .release);
         r.io.futexWake(u32, &v.park_word.raw, 1);
+    }
+
+    /// Takes a worker off the idle stack and counts it as searching. Returns
+    /// it if it has to be woken.
+    fn claimIdle(r: *Runtime) ?*Worker {
+        r.idle.mutex.lockUncancelable(r.io);
+        defer r.idle.mutex.unlock(r.io);
+        const n = r.idle.num_idle.load(.monotonic);
+        if (n == 0 or r.idle.searching.load(.seq_cst) != 0) return null;
+        const v = &r.workers[r.idle.stack[n - 1]];
+        // With `current_thread` the worker is whoever called `blockOn`.
+        const start = v.thread == null and !r.opts.current_thread;
+        if (start and r.shutdown_flag.load(.monotonic)) return null;
+        r.idle.is_idle[v.index] = false;
+        _ = r.idle.num_idle.fetchSub(1, .seq_cst);
+        _ = r.idle.searching.fetchAdd(1, .seq_cst);
+        if (!start) return v;
+        v.searching = true;
+        r.startWorker(v) catch {
+            // Every worker that has a thread is awake (the parked ones are
+            // above this one on the stack) and looks for work before it
+            // parks, so nothing is lost but parallelism.
+            v.searching = false;
+            _ = r.idle.searching.fetchSub(1, .seq_cst);
+            _ = r.idle.failed.fetchAdd(1, .monotonic);
+        };
+        return null;
     }
 };
 

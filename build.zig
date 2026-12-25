@@ -75,4 +75,15 @@ pub fn build(b: *std.Build) void {
         b.step("build-bench-waiters", "Install only the opt-in waiters benchmark").dependOn(&install_waiters.step);
         b.step("bench-waiters", "Measure suspended rt tasks (macOS/Linux)").dependOn(&waiters.step);
     }
+
+    // Memory of an idle runtime and of parked tasks (Linux).
+    if (target.result.os.tag == .linux) {
+        const bench_mem_mod = b.createModule(.{
+            .root_source_file = b.path("bench/mem.zig"),
+            .target = target,
+            .optimize = .ReleaseFast,
+        });
+        bench_mem_mod.addImport("spindle", rt_bench_import);
+        b.installArtifact(b.addExecutable(.{ .name = "bench-mem", .root_module = bench_mem_mod }));
+    }
 }
