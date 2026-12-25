@@ -1,0 +1,198 @@
+# zbmk suite for spindle. External tool: https://github.com/pyrlyn/zbmk
+# (not a package dependency). Build the binaries first: `zig build`.
+#
+# Small vs large: the same workload at two sizes so RSS and throughput can be
+# compared without mixing process-start overhead with the timed region.
+# Wall time and peak RSS come from zbmk (fresh process per run). Allocation
+# counts come from the binaries' counting allocators (see summarize.py).
+name = "spindle"
+description = "spindle: throughput, latency and memory at small and large sizes"
+profile = "server"
+
+[defaults]
+warmups = 1
+runs = 5
+timeout_ms = 120000
+sample_interval_ms = 2
+
+[[runtimes]]
+name = "bench"
+kind = "cli"
+command = ["../../zig-out/bin/bench", "variant", "{args}"]
+version_args = []
+
+[[runtimes]]
+name = "bench-rt"
+kind = "cli"
+command = ["../../zig-out/bin/bench-rt", "{args}"]
+version_args = []
+
+[[runtimes]]
+name = "bench-mem"
+kind = "cli"
+command = ["../../zig-out/bin/bench-mem", "{args}"]
+version_args = []
+
+# ---- state_machine / io (bench variant) --------------------------------
+
+[[benchmarks]]
+name = "sm-switch"
+runtimes = ["bench"]
+args = ["sm-switch"]
+ops_per_run = 10000000
+
+[[benchmarks]]
+name = "sm-parallel-small"
+runtimes = ["bench"]
+args = ["sm-parallel", "t=10000"]
+ops_per_run = 10000
+
+[[benchmarks]]
+name = "sm-parallel-large"
+runtimes = ["bench"]
+args = ["sm-parallel", "t=100000"]
+ops_per_run = 100000
+
+[[benchmarks]]
+name = "sm-1thread-small"
+runtimes = ["bench"]
+args = ["sm-1thread", "t=10000"]
+ops_per_run = 10000
+
+[[benchmarks]]
+name = "sm-1thread-large"
+runtimes = ["bench"]
+args = ["sm-1thread", "t=100000"]
+ops_per_run = 100000
+
+[[benchmarks]]
+name = "io-group-small"
+runtimes = ["bench"]
+args = ["io-group", "t=10000"]
+ops_per_run = 10000
+
+[[benchmarks]]
+name = "io-group-large"
+runtimes = ["bench"]
+args = ["io-group", "t=100000"]
+ops_per_run = 100000
+
+[[benchmarks]]
+name = "ev-switch"
+runtimes = ["bench"]
+args = ["ev-switch"]
+ops_per_run = 400000
+
+[[benchmarks]]
+name = "ev-group-small"
+runtimes = ["bench"]
+args = ["ev-group", "t=1000"]
+ops_per_run = 1000
+
+# ---- rt scheduler (one mode per process so RSS is not mixed) ------------
+
+[[benchmarks]]
+name = "rt-switch-ct-small"
+runtimes = ["bench-rt"]
+args = ["ct", "switch", "0", "2000000"]
+ops_per_run = 2000000
+
+[[benchmarks]]
+name = "rt-switch-ct-large"
+runtimes = ["bench-rt"]
+args = ["ct", "switch", "0", "20000000"]
+ops_per_run = 20000000
+
+[[benchmarks]]
+name = "rt-joinone-ct-small"
+runtimes = ["bench-rt"]
+args = ["ct", "joinone", "0", "20000"]
+ops_per_run = 20000
+
+[[benchmarks]]
+name = "rt-joinone-ct-large"
+runtimes = ["bench-rt"]
+args = ["ct", "joinone", "0", "200000"]
+ops_per_run = 200000
+
+[[benchmarks]]
+name = "rt-spawn-ct-small"
+runtimes = ["bench-rt"]
+args = ["ct", "spawn", "0", "50000"]
+ops_per_run = 50000
+
+[[benchmarks]]
+name = "rt-spawn-ct-large"
+runtimes = ["bench-rt"]
+args = ["ct", "spawn", "0", "1000000"]
+ops_per_run = 1000000
+runs = 3
+
+[[benchmarks]]
+name = "rt-spawn-mt-small"
+runtimes = ["bench-rt"]
+args = ["mt", "spawn", "0", "50000"]
+ops_per_run = 50000
+
+[[benchmarks]]
+name = "rt-spawn-mt-large"
+runtimes = ["bench-rt"]
+args = ["mt", "spawn", "0", "1000000"]
+ops_per_run = 1000000
+runs = 3
+
+[[benchmarks]]
+name = "rt-pingpong-ct-small"
+runtimes = ["bench-rt"]
+args = ["ct", "pingpong", "0", "10000"]
+ops_per_run = 10000
+
+[[benchmarks]]
+name = "rt-pingpong-ct-large"
+runtimes = ["bench-rt"]
+args = ["ct", "pingpong", "0", "100000"]
+ops_per_run = 100000
+
+[[benchmarks]]
+name = "rt-fanin-ct-small"
+runtimes = ["bench-rt"]
+args = ["ct", "fanin", "0", "20000"]
+ops_per_run = 20000
+
+[[benchmarks]]
+name = "rt-fanin-ct-large"
+runtimes = ["bench-rt"]
+args = ["ct", "fanin", "0", "200000"]
+ops_per_run = 200000
+
+# ---- rt memory (Linux /proc/self/statm) --------------------------------
+
+[[benchmarks]]
+name = "mem-idle-ct"
+runtimes = ["bench-mem"]
+args = ["idle", "0"]
+ops_per_run = 1
+
+[[benchmarks]]
+name = "mem-idle-mt4"
+runtimes = ["bench-mem"]
+args = ["idle", "4"]
+ops_per_run = 1
+
+[[benchmarks]]
+name = "mem-parked-never-small"
+runtimes = ["bench-mem"]
+args = ["never", "1000"]
+ops_per_run = 1000
+
+[[benchmarks]]
+name = "mem-parked-never-large"
+runtimes = ["bench-mem"]
+args = ["never", "10000"]
+ops_per_run = 10000
+
+[[benchmarks]]
+name = "mem-parked-sem-large"
+runtimes = ["bench-mem"]
+args = ["sem", "10000"]
+ops_per_run = 10000

@@ -63,15 +63,17 @@ const v = try r.blockOn(Parent, .{}); // 42
 
 | item | what it does |
 |---|---|
-| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the runtime; workers start lazily as needed; `gpa` must be thread-safe; the runtime must not move |
+| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the runtime; workers start lazily; `gpa` must be thread-safe; runtime must not move. `tryDeinit` rejects scheduler workers and active `blockOn`, and `deinit` fails fast on those invalid calls |
 | `Options` | `workers` (0 = CPUs), `current_thread` (no threads; `blockOn` drives the scheduler), `stack_size`, `spin_rounds`, `monitor_interval_ns` (stuck-worker check once the driver is running, default 1 ms, 0 = off) |
-| `Runtime.blockOn(T, task) !T.Output` | run a root task to completion from a plain thread, one at a time (never from a task of the same runtime) |
-| `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | spawn from anywhere (a task of this runtime: its worker's queue; elsewhere: the injector) |
-| `JoinHandle(T).poll(cx)` | wait for the result (`error.Canceled` after `abort`), one task at a time: the last one that polled is woken; `tryResult`, `isFinished`, `abort`, `deinit` (detach) |
+| `Runtime.blockOn(T, task) !T.Output` | run a root task from a plain thread; `error.BlockOnFromTask` on a scheduler worker, `error.BlockOnActive` when another caller is driving this runtime |
+| `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | enqueue from anywhere; no inline child poll on the parent worker stack. From outside the runtime: injector |
+| `JoinHandle(T).poll(cx)` | wait for the result (`error.Canceled` after `abort`, `error.SelfJoin` for a task awaiting its own handle), one task at a time: the last one that polled is woken; `tryResult`, `isFinished`, `abort`, `deinit` (detach) |
 | `Context.waker()` → `Waker` | wake a task from anywhere (`wake`, `wakeByRef`, `clone`, `deinit`) |
 | `Context.yieldNow()` | requeue behind other ready tasks |
 | `Channel(T)` | bounded MPMC over caller storage (`buf.len == 0` = rendezvous): `send`, `recv`, `trySend`, `tryRecv`, `close`, `cancelSend`, `cancelRecv` |
+| `LocalChannel(T)` | explicit current-thread channel, constructed with `init(cx, buf)` in its owner task; each operation checks owner runtime generation and OS thread and returns `WrongRuntime` / `WrongThread` rather than accessing foreign or stale storage; deadline variants available |
 | `Semaphore` | FIFO counting semaphore (concurrency limits, backpressure): `acquire`, `tryAcquire`, `release`, `cancel` |
+| `CompactSemaphore` | opt-in 8-byte waiter; same FIFO semantics, with `InvalidWaiter` if storage is outside the task’s first slab; use `Semaphore` for unrestricted valid task frames |
 | `Runtime.liveTasks()` | live task frames (debug builds; for leak checks) |
 | `Runtime.now()` | ns on the monotonic clock that timers use |
 | `Timer` | one-shot timer embedded in a task: `sleepUntil(cx, deadline)`, `sleep(cx, ns)`, `cancel`, `isArmed` |
@@ -179,7 +181,7 @@ every stackless design has. A value that must survive a wait lives in the
 context struct, not in a local variable.
 
 A stackful mode (one stack per task, `await` anywhere) would need a stack per
-task (KiBs instead of a 64 B frame) and a context switch per wait, so it is
+task (KiBs instead of a 24 B frame) and a context switch per wait, so it is
 not offered. `spindle.evented` already gives that model on `Io.Evented`.
 
 `Race(A, B)` polls both tasks in the same task. They share one waker, so
@@ -202,27 +204,57 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   CAS. A full queue moves half of itself to the shared **injector**, which also
   takes tasks spawned from outside the runtime; workers check it every 61 ticks.
 * **Private tail.** The owner publishes its queue tail in batches of 8 (and
-  after each poll) and checks room against a cached thief index, so a spawn
-  loop touches no cache line other workers write.
+  after each poll on a multi-worker runtime) and checks room against a cached
+  thief index, so a spawn loop touches no cache line other workers write. A
+  single-worker runtime never publishes: there is nobody to steal.
+* **Deferred spawn.** Child tasks enqueue instead of running arbitrary child
+  code on the parent's stack. This preserves non-reentrancy on a single worker
+  and avoids an unexpected dependency on a resource still held by the parent.
 * **LIFO slot.** A task woken by the running task runs next on the same worker
-  (at most 3 in a row before it goes to the queue). Channel ping-pong and
-  spawn + join therefore never leave the core and never wake another thread.
+  (at most 3 in a row before it goes to the queue). Channel ping-pong
+  therefore never leaves the core and never wakes another thread.
 * **Lazy notification.** A lone spawned task does not wake a parked worker: in
   spawn + join it is run by the same worker as soon as the parent waits. Two or
   more queued tasks, or a displaced LIFO task, wake one.
-* **Task frames** (header + task, then the result in the same bytes) come from
-  per-worker free lists in 16 size classes (64 B … 16 KiB) backed by 64 KiB
-  slabs. A slab is carved frame by frame, so memory nobody needed is never
-  touched. A spawn allocates nothing in steady state; larger tasks use `gpa`
-  directly.
-* **24-byte header.** State bits and reference count share one word, so ending
+* **Task frames** (header + task, then the `Output` in the same bytes) come from
+  per-worker free lists in 19 size classes (24 B … 16 KiB) backed by 64 KiB
+  slabs. Canceled is a `join_waker` token, not an error union in the frame, so
+  a `u64` task is 24 B. A slab is carved frame by frame, so memory nobody
+  needed is never touched. A spawn allocates nothing in steady state; larger
+  tasks use `gpa` directly.
+* **16-byte header.** State bits and reference count share one word, so ending
   a task or waking it and dropping the reference is one atomic operation. The
   `poll` table is a 32-bit distance from a fixed symbol, and the runtime is
-  recorded once per 64 KiB-aligned slab instead of in every task.
+  recorded once per 64 KiB-aligned slab instead of in every task. The injector
+  is a pointer ring; a free frame reuses `join_waker` as its list link.
 * **Channels and semaphores** hand values and permits straight to the oldest
   waiter. The waker unlinks the waiter under the lock, releases the lock, and
   then wakes the task and publishes the result in the waiter; the woken task
-  reads it without taking the lock again.
+  reads it without taking the lock again. `Channel` always takes the lock,
+  even from a `current_thread` runtime, because external threads and other
+  runtimes can share it. `LocalChannel` skips the data-path lock only after
+  validating its explicit runtime and OS-thread owner. The semaphore waiter
+  packs state in its next pointer and stores an explicit owner task pointer:
+  large frames can span more than one slab, so masking a waiter's address
+  cannot recover its task safely. `CompactSemaphore` explicitly checks the
+  waiter lies inside its registered task and first slab before using the
+  smaller representation; misplaced waiters are rejected, never dereferenced.
+
+### Avoiding deadlocks
+
+`blockOn` and `tryDeinit` fail immediately for scheduler workers and concurrent root/drain callers;
+`JoinHandle.poll` consumes and rejects a self-join. `spawn` never synchronously
+polls arbitrary child code on its parent's stack. Use a `LocalChannel` when
+all participants run on a single owner OS thread, or `Channel` for cross-thread
+communication. The local channel rejects foreign access even in ReleaseFast;
+for waiting operations prefer the deadline variants when another task may
+never send or release. These rules remove specific library-created deadlocks,
+not arbitrary circular waits or user callbacks that block an OS thread. Zig
+cannot statically prohibit passing a raw pointer to another thread; keep the
+runtime, channel, waiter and context lifetimes valid, and use the checked API.
+LocalChannel intentionally does not expose a typed inner Channel field; its
+raw storage and other internal fields are not part of the supported API.
+
 
 ### Trade-offs
 
@@ -263,11 +295,13 @@ worker pool. x86_64 Linux, 4 CPUs:
 
 | | RSS |
 | --- | --- |
-| idle runtime, `current_thread` | 135 KB |
-| fresh idle runtime, 4 workers configured | 0.42 MB |
-| fresh idle runtime, 16 workers configured | 0.48 MB |
-| parked task: nothing, semaphore or `Channel(u32).recv` | 64 B |
-| parked task: `Timer` | 80 B |
+| idle runtime, `current_thread` | 72 KB |
+| fresh idle runtime, 4 workers configured | 0.34 MB |
+| fresh idle runtime, 16 workers configured | 0.38 MB |
+| parked task: nothing | 24 B frame class; 30 B median incremental RSS in corrected paired measurement |
+| parked task: semaphore, checked explicit owner | 54 B (corrected paired Linux measurement) |
+| parked task: explicit `CompactSemaphore` | 38 B (corrected paired Linux measurement) |
+| parked task: `Timer` | 48–80 B |
 
 On Linux without libc, each thread that has started touches 264 KB, because
 `std` gives every thread a 256 KB signal stack. The application (not a library)

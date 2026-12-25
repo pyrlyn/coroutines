@@ -8,6 +8,38 @@ tags:
 # Benchmarks
 
 
+Process-level numbers (wall time, peak RSS, throughput at small and large sizes) are
+measured with [pyrlyn/zbmk](https://github.com/pyrlyn/zbmk), which is an **external**
+benchmark runner, not a package dependency:
+
+```sh
+zig build
+zbmk validate bench/zbmk/suite.toml
+bench/zbmk/run.sh baseline            # writes bench/results/zbmk-baseline/
+bench/zbmk/run.sh optimized           # writes bench/results/zbmk-optimized/
+```
+
+The suite is [`bench/zbmk/suite.toml`](../bench/zbmk/suite.toml). Recorded reports live
+under [`bench/results/zbmk-baseline/`](../bench/results/zbmk-baseline) (current `main`
+before the memory/speed work) and
+[`bench/results/zbmk-optimized/`](../bench/results/zbmk-optimized). Each directory has
+`report.json` / `report.html` (zbmk) and `summary.md` (wall, RSS, plus the binary's own
+ns/op and allocator counts). The before/after table with ratios is
+[`bench/results/zbmk-compare.md`](../bench/results/zbmk-compare.md).
+
+Historical #38 initial optimization, before the correctness follow-up: headline on that Linux x86_64 host (4 logical CPUs). These measurements include implicit eager spawn, unsafe lock elision, an interior-pointer waiter and a reduced default fiber stack that are not the safe default API. They must not be advertised as results of the corrected runtime. Speed = baseline/optimized ns/op
+or wall; memory = baseline/optimized alloc bytes or peak RSS. Full rows in the compare
+file.
+
+* Tiny parked task: **2.37×** less memory (64 B → 24 B class; RSS/n 27 B).
+* Parked semaphore: **2.00×** less memory (64 B → 32 B).
+* Evented fiber stacks: **59–109×** less alloc bytes (60 MiB → 520 KiB per fiber).
+* `rt` spawn+join (`joinone` large): **2.30×** faster (89.5 → 38.9 ns/op).
+* `rt` spawn 1M current-thread: **1.96×** faster ns/op, **2.05×** wall, **2.18×** peak RSS
+  (70.7 → 32.5 MiB).
+* `rt` yield switch: **2.27×** faster ns/op (40.1 → 17.6), **2.48×** wall.
+* `sm-parallel` / `sm-switch`: unchanged (work-bound / already ~2 ns/step).
+
 `zig build bench` (ReleaseFast; `-Dbench-optimize=Debug` for a Debug binary) or `bench/run.sh` (suites: `switch`, `spawn`, `procs`, `sweep`, `evented`; select with `SUITES=...`) to write one file per suite into
 [`bench/results/`](../bench/results) with machine, OS, CPU, Zig version and date.
 Every variant runs in a fresh process (median of 5), so RSS, page faults and context
@@ -158,3 +190,10 @@ Measured:
 * CPU %: processes use 6–7 cores (593–739%); Io ≈ 3–3.6 cores (304–363%); the state machine
   1.6–4 cores up to N = 1024 and 10 cores at 10,000.
   *Hypothesis:* Io's ~3.3 cores reflect the thread hand-off cost seen in the switch benchmark.
+
+Current corrected measurements and trade-off analysis: [`bench/results/zbmk-corrected-paired.md`](../bench/results/zbmk-corrected-paired.md).
+
+The corrected API offers explicit diagnostic variants: `bench-rt ct pinglocal 0 100000`,
+`bench-rt ct faninlocal 0 200000`, and `bench-mem compact-sem 10000`. These
+are different opt-in APIs and must be reported separately, not relabeled as
+improvements to the original MPMC or unrestricted semaphore cases.

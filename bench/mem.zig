@@ -2,7 +2,7 @@
 //! Worker counts in idle mode are configured maxima; no workload warms the pool.
 //! One measurement per process, because freed memory rarely returns to the OS.
 //! Output: "<name> <bytes> <ns>", RSS growth and time (per runtime or task).
-//! Usage: bench-mem idle|small <workers>  |  bench-mem never|sem|recv|timer <tasks>
+//! Usage: bench-mem idle|small <workers>  |  bench-mem never|sem|compact-sem|recv|timer <tasks>
 //! Linux only (reads /proc/self/statm).
 const std = @import("std");
 const rt = @import("spindle").rt;
@@ -39,6 +39,19 @@ const Sem = Once(struct {
     w: rt.Semaphore.Waiter = .{},
     fn wait(t: *@This(), cx: *rt.Context) void {
         _ = t.s.acquire(cx, &t.w);
+    }
+});
+const CompactSem = Once(struct {
+    s: *rt.CompactSemaphore,
+    w: rt.CompactSemaphore.Waiter = .{},
+    fn wait(t: *@This(), cx: *rt.Context) void {
+        switch (t.s.acquire(cx, &t.w)) {
+            .pending => {},
+            .ready => |v| {
+                v catch @panic("invalid compact waiter");
+                @panic("semaphore unexpectedly ready");
+            },
+        }
     }
 });
 const Recv = Once(struct {
@@ -97,11 +110,13 @@ pub fn main(init: std.process.Init) !void {
     if (!runtime_only) {
         const base = rss();
         var sem: rt.Semaphore = .init(0);
+        var compact_sem: rt.CompactSemaphore = .init(0);
         var ch: rt.Channel(u32) = .init(&.{});
         const t1 = Io.Timestamp.now(io, .awake).toNanoseconds();
         for (0..n) |_| {
             if (mode[0] == 'n') try r.spawnDetached(Never, .{ .t = .{} }) //
             else if (mode[0] == 's') try r.spawnDetached(Sem, .{ .t = .{ .s = &sem } }) //
+            else if (std.mem.eql(u8, mode, "compact-sem")) try r.spawnDetached(CompactSem, .{ .t = .{ .s = &compact_sem } }) //
             else if (mode[0] == 'r') try r.spawnDetached(Recv, .{ .t = .{ .c = &ch } }) //
             else try r.spawnDetached(Tick, .{ .t = .{} });
         }

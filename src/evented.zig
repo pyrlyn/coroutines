@@ -70,6 +70,10 @@ pub const Runtime = struct {
     pub const Options = struct {
         /// Linux only: worker thread limit (null = CPU count - 1).
         thread_limit: ?usize = null,
+        /// Explicitly select 520 KiB stacks instead of the upstream 60 MiB.
+        /// Callers must bound stack usage. All fibers of this runtime share
+        /// the selected capacity, including recycled fibers.
+        compact_stacks: bool = false,
     };
 
     /// `gpa` must be thread-safe: fibers are created and destroyed on the
@@ -80,10 +84,10 @@ pub const Runtime = struct {
         rt.baseline = 0;
         const a = rt.tracking.allocator();
         switch (backend) {
-            .io_uring => try rt.backend.init(a, .{ .thread_limit = options.thread_limit }),
+            .io_uring => try rt.backend.init(a, .{ .thread_limit = options.thread_limit, .compact_stacks = options.compact_stacks }),
             // Workaround for upstream bug 2 (vendor README): the backend's
             // own allocator mutex can yield outside a fiber.
-            .dispatch => try rt.backend.init(a, .{ .backing_allocator_needs_mutex = false }),
+            .dispatch => try rt.backend.init(a, .{ .backing_allocator_needs_mutex = false, .compact_stacks = options.compact_stacks }),
             .none => unreachable,
         }
         rt.baseline = rt.tracking.live.load(.acquire);
@@ -661,4 +665,32 @@ test "Scope on Io.Threaded: early completion before join does not swallow later 
 
 test "backend is known at comptime" {
     comptime std.debug.assert(!available or backend != .none);
+}
+
+fn useDefaultStack() u8 {
+    // Larger than the compact opt-in stack. Touch both ends and every page
+    // through volatile writes so a debug compiler cannot elide the frame.
+    var data: [1024 * 1024]u8 = undefined;
+    const p: *volatile [1024 * 1024]u8 = &data;
+    var i: usize = 0;
+    while (i < data.len) : (i += 4096) p[i] = @truncate(i / 4096);
+    p[data.len - 1] = 123;
+    return p[0] + p[data.len - 1];
+}
+
+test "Runtime: default fibers preserve upstream stack capacity" {
+    var rt: Runtime = undefined;
+    const io = try testRuntime(&rt);
+    defer rt.deinit();
+    var future = try rt.spawn(useDefaultStack, .{});
+    try testing.expectEqual(@as(u8, 123), future.await(io));
+}
+
+test "Runtime: compact fiber stacks are explicit and usable" {
+    if (!available) return error.SkipZigTest;
+    var rt: Runtime = undefined;
+    try rt.init(testing.allocator, .{ .compact_stacks = true });
+    defer rt.deinit();
+    var future = try rt.spawn(double, .{@as(u64, 21)});
+    try testing.expectEqual(@as(u64, 42), future.await(rt.io()));
 }

@@ -112,8 +112,8 @@ fn waiterCount(s: *State) !usize {
     var previous: ?*rt.Semaphore.Waiter = null;
     var cursor = sem.waiters.head;
     var n: usize = 0;
-    while (cursor) |waiter| : (cursor = waiter.next) {
-        if (n == s.steps.len or waiter.state != .waiting or waiter.task == null or waiter.prev != previous)
+    while (cursor) |waiter| : (cursor = waiter.next()) {
+        if (n == s.steps.len or waiter.waitState() != .waiting)
             return error.InvalidWaiterQueue;
         previous = waiter;
         n += 1;

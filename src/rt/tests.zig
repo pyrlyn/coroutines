@@ -1698,3 +1698,414 @@ test "workers start only when there is work for them" {
     try testing.expectEqual(4, started(&r));
     for (&hs) |*h| h.deinit();
 }
+
+test "blockOn refuses to block a scheduler task" {
+    const Nested = struct {
+        pub const Output = bool;
+        pub fn poll(_: *@This(), cx: *Context) Poll(bool) {
+            const r = cx.runtime();
+            r.tryDeinit() catch |deinit_err| {
+                if (deinit_err != error.DeinitFromTask) return .{ .ready = false };
+                _ = r.blockOn(Leaf, .{ .v = 1 }) catch |err| {
+                    return .{ .ready = err == error.BlockOnFromTask };
+                };
+                return .{ .ready = false };
+            };
+            return .{ .ready = false };
+        }
+    };
+    inline for (modes) |m| try withRuntime(m, struct {
+        fn f(r: *rt.Runtime) !void {
+            try testing.expect(try r.blockOn(Nested, .{}));
+        }
+    }.f);
+}
+
+test "blockOn rejects concurrent caller and remains reusable" {
+    const Shared = struct {
+        const Owner = @This();
+        const Hold = struct {
+            pub const Output = void;
+            shared: *Owner,
+            pub fn poll(s: *@This(), cx: *Context) Poll(void) {
+                s.shared.entered.store(true, .release);
+                if (s.shared.release.load(.acquire)) return .{ .ready = {} };
+                cx.yieldNow();
+                return .pending;
+            }
+        };
+        entered: std.atomic.Value(bool) = .init(false),
+        release: std.atomic.Value(bool) = .init(false),
+        ok: bool = false,
+        fn drive(s: *@This(), r: *rt.Runtime) void {
+            r.blockOn(Hold, .{ .shared = s }) catch return;
+            s.ok = true;
+        }
+    };
+
+    var r: rt.Runtime = undefined;
+    try r.init(testing.allocator, testing.io, .{ .current_thread = true });
+    defer r.deinit();
+    var shared: Shared = .{};
+    const thread = try std.Thread.spawn(.{}, Shared.drive, .{ &shared, &r });
+    while (!shared.entered.load(.acquire)) std.Thread.yield() catch {};
+    const result = r.blockOn(Leaf, .{ .v = 3 });
+    const destroy = r.tryDeinit();
+    shared.release.store(true, .release);
+    thread.join();
+    try testing.expectError(error.BlockOnActive, result);
+    try testing.expectError(error.BlockOnActive, destroy);
+    try testing.expect(shared.ok);
+    try testing.expectEqual(@as(u64, 6), try r.blockOn(Leaf, .{ .v = 3 }));
+}
+
+test "current-thread MPMC respects external lock" {
+    const Shared = struct {
+        const Owner = @This();
+        const Send = struct {
+            pub const Output = bool;
+            shared: *Owner,
+            w: Chan.SendWaiter = .{},
+            pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+                self.shared.entered.store(true, .release);
+                switch (self.shared.c.send(cx, &self.w, 9)) {
+                    .pending => return .pending,
+                    .ready => |res| {
+                        res catch return .{ .ready = false };
+                        self.shared.finished.store(true, .release);
+                        return .{ .ready = true };
+                    },
+                }
+            }
+        };
+        c: *Chan,
+        entered: std.atomic.Value(bool) = .init(false),
+        finished: std.atomic.Value(bool) = .init(false),
+        ok: bool = false,
+        fn drive(s: *@This()) void {
+            var r: rt.Runtime = undefined;
+            r.init(testing.allocator, testing.io, .{ .current_thread = true }) catch return;
+            defer r.deinit();
+            s.ok = r.blockOn(Send, .{ .shared = s }) catch return;
+        }
+    };
+
+    var buf: [1]u32 = undefined;
+    var c: Chan = .init(&buf);
+    var s: Shared = .{ .c = &c };
+    c.lock.lock();
+    const thread = std.Thread.spawn(.{}, Shared.drive, .{&s}) catch |err| {
+        c.lock.unlock();
+        return err;
+    };
+    while (!s.entered.load(.acquire)) std.Thread.yield() catch {};
+    testing.io.sleep(.fromMilliseconds(25), .awake) catch {};
+    const raced = s.finished.load(.acquire);
+    c.lock.unlock();
+    thread.join();
+    try testing.expect(!raced);
+    try testing.expect(s.ok);
+    try testing.expectEqual(@as(u32, 9), try c.tryRecv());
+}
+
+test "large frame semaphore waiter wakes its own task" {
+    const Big = struct {
+        pub const Output = bool;
+        sem: *rt.Semaphore,
+        registered: *bool,
+        pad: [100_000]u8 align(8) = @splat(0),
+        first: bool = true,
+        fn waiter(self: *@This()) *rt.Semaphore.Waiter {
+            return @ptrCast(@alignCast(self.pad[80_000..].ptr));
+        }
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            const w = self.waiter();
+            if (self.first) {
+                self.first = false;
+                w.* = .{};
+            }
+            std.debug.assert(@intFromPtr(w) - @intFromPtr(cx.header) >= 65_536);
+            return switch (self.sem.acquire(cx, w)) {
+                .pending => blk: {
+                    self.registered.* = true;
+                    break :blk .pending;
+                },
+                .ready => .{ .ready = true },
+            };
+        }
+    };
+    const Root = struct {
+        pub const Output = bool;
+        sem: *rt.Semaphore,
+        registered: bool = false,
+        released: bool = false,
+        h: ?rt.JoinHandle(Big) = null,
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            if (self.h == null) self.h = cx.runtime().spawn(Big, .{ .sem = self.sem, .registered = &self.registered }) catch @panic("oom");
+            if (!self.registered) {
+                cx.yieldNow();
+                return .pending;
+            }
+            if (!self.released) {
+                self.released = true;
+                self.sem.release();
+            }
+            return switch (self.h.?.poll(cx)) {
+                .pending => .pending,
+                .ready => |v| .{ .ready = v catch false },
+            };
+        }
+    };
+    try withRuntime(.{ .current_thread = true }, struct {
+        fn f(r: *rt.Runtime) !void {
+            var sem: rt.Semaphore = .init(0);
+            try testing.expect(try r.blockOn(Root, .{ .sem = &sem }));
+            try testing.expectEqual(@as(usize, 0), sem.available());
+        }
+    }.f);
+}
+
+test "local channel rejects foreign runtime and thread" {
+    const Local = rt.LocalChannel(u32);
+    const Make = struct {
+        pub const Output = Local.AccessError!Local;
+        buf: []u32,
+        pub fn poll(self: *@This(), cx: *Context) Poll(Output) {
+            return .{ .ready = Local.init(cx, self.buf) };
+        }
+    };
+    const Use = struct {
+        pub const Output = Local.AccessError!u32;
+        c: *Local,
+        foreign: bool,
+        pub fn poll(self: *@This(), cx: *Context) Poll(Output) {
+            self.c.trySend(cx, 17) catch |err| return .{ .ready = switch (err) {
+                error.NotLocalRuntime, error.WrongThread, error.WrongRuntime => |e| e,
+                error.Closed, error.Full => unreachable,
+            } };
+            return .{ .ready = self.c.tryRecv(cx) catch |err| switch (err) {
+                error.NotLocalRuntime, error.WrongThread, error.WrongRuntime => |e| e,
+                error.Closed, error.Empty => unreachable,
+            } };
+        }
+    };
+    const Other = struct {
+        fn drive(r: *rt.Runtime, c: *Local, out: *bool) void {
+            const result = r.blockOn(Use, .{ .c = c, .foreign = true }) catch return;
+            out.* = if (result) |_| false else |err| err == error.WrongThread;
+        }
+    };
+    var a: rt.Runtime = undefined;
+    try a.init(testing.allocator, testing.io, .{ .current_thread = true });
+    defer a.deinit();
+    var b: rt.Runtime = undefined;
+    try b.init(testing.allocator, testing.io, .{ .current_thread = true });
+    defer b.deinit();
+    var buf: [1]u32 = undefined;
+    var c = try (try a.blockOn(Make, .{ .buf = &buf }));
+    try testing.expectEqual(@as(u32, 17), try (try a.blockOn(Use, .{ .c = &c, .foreign = false })));
+    try testing.expectError(error.WrongRuntime, try b.blockOn(Use, .{ .c = &c, .foreign = true }));
+    var rejected = false;
+    const th = try std.Thread.spawn(.{}, Other.drive, .{ &a, &c, &rejected });
+    th.join();
+    try testing.expect(rejected);
+    try testing.expectEqual(@as(u32, 17), try (try a.blockOn(Use, .{ .c = &c, .foreign = false })));
+    // Reusing the same address on the same thread is not the same runtime.
+    a.deinit();
+    a.init(testing.allocator, testing.io, .{ .current_thread = true }) catch @panic("reinit failed");
+    try testing.expectError(error.WrongRuntime, try a.blockOn(Use, .{ .c = &c, .foreign = true }));
+    try testing.expect(!@hasField(Local, "inner"));
+}
+
+test "current-thread spawn never reenters parent before returning" {
+    const Child = struct {
+        pub const Output = bool;
+        parent_released: *bool,
+        pub fn poll(self: *@This(), _: *Context) Poll(bool) {
+            return .{ .ready = self.parent_released.* };
+        }
+    };
+    const Parent = struct {
+        pub const Output = bool;
+        parent_released: bool = false,
+        h: ?rt.JoinHandle(Child) = null,
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            if (self.h == null) {
+                self.h = cx.runtime().spawn(Child, .{ .parent_released = &self.parent_released }) catch @panic("oom");
+                self.parent_released = true;
+            }
+            return switch (self.h.?.poll(cx)) {
+                .pending => .pending,
+                .ready => |v| .{ .ready = v catch false },
+            };
+        }
+    };
+    try withRuntime(.{ .current_thread = true }, struct {
+        fn f(r: *rt.Runtime) !void {
+            try testing.expect(try r.blockOn(Parent, .{}));
+        }
+    }.f);
+}
+
+test "self-join fails immediately and consumes the handle" {
+    const Task = struct {
+        pub const Output = void;
+        own: *?rt.JoinHandle(@This()),
+        rejected: *bool,
+        pub fn poll(self: *@This(), cx: *Context) Poll(void) {
+            switch (self.own.*.?.poll(cx)) {
+                .pending => return .pending,
+                .ready => |res| {
+                    res catch |err| {
+                        self.rejected.* = err == error.SelfJoin and self.own.*.?.header == null;
+                    };
+                    return .{ .ready = {} };
+                },
+            }
+        }
+    };
+    const Parent = struct {
+        pub const Output = bool;
+        h: ?rt.JoinHandle(Task) = null,
+        rejected: bool = false,
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            if (self.h == null) {
+                self.h = cx.runtime().spawn(Task, .{ .own = &self.h, .rejected = &self.rejected }) catch @panic("oom");
+            }
+            if (self.rejected) return .{ .ready = true };
+            cx.yieldNow();
+            return .pending;
+        }
+    };
+    try withRuntime(.{ .current_thread = true }, struct {
+        fn f(r: *rt.Runtime) !void {
+            try testing.expect(try r.blockOn(Parent, .{}));
+        }
+    }.f);
+}
+
+test "local channel sends, receives and times out without blocking its owner" {
+    const L = rt.LocalChannel(u32);
+    const Root = struct {
+        pub const Output = bool;
+        buf: [1]u32 = undefined,
+        channel: ?L = null,
+        sw: L.SendWaiter = .{},
+        rw: L.RecvWaiter = .{},
+        timer: rt.Timer = .{},
+        deadline: u64 = 0,
+        step: u8 = 0,
+        pub fn poll(s: *@This(), cx: *Context) Poll(bool) {
+            if (s.channel == null) s.channel = L.init(cx, &s.buf) catch return .{ .ready = false };
+            const c = &s.channel.?;
+            if (s.step == 0) {
+                switch (c.send(cx, &s.sw, 42) catch return .{ .ready = false }) {
+                    .pending => return .pending,
+                    .ready => |res| res catch return .{ .ready = false },
+                }
+                s.step = 1;
+            }
+            if (s.step == 1) {
+                switch (c.recv(cx, &s.rw) catch return .{ .ready = false }) {
+                    .pending => return .pending,
+                    .ready => |value| if (value != 42) return .{ .ready = false },
+                }
+                s.step = 2;
+                s.deadline = cx.runtime().now() + 2 * std.time.ns_per_ms;
+            }
+            return switch (c.recvDeadline(cx, &s.rw, &s.timer, s.deadline) catch return .{ .ready = false }) {
+                .pending => .pending,
+                .ready => |value| blk: {
+                    _ = value catch |err| break :blk .{ .ready = err == error.Timeout };
+                    break :blk .{ .ready = false };
+                },
+            };
+        }
+    };
+    try withRuntime(.{ .current_thread = true }, struct {
+        fn f(r: *rt.Runtime) !void {
+            try testing.expect(try r.blockOn(Root, .{}));
+        }
+    }.f);
+}
+
+test "compact semaphore validates ownership before parking" {
+    const C = rt.CompactSemaphore;
+    const Child = struct {
+        pub const Output = C.AcquireResult;
+        sem: *C,
+        w: C.Waiter = .{},
+        pub fn poll(self: *@This(), cx: *Context) Poll(Output) {
+            return self.sem.acquire(cx, &self.w);
+        }
+        pub fn deinit(self: *@This()) void {
+            self.sem.cancel(&self.w);
+        }
+    };
+    const Parent = struct {
+        pub const Output = bool;
+        sem: *C,
+        h: ?rt.JoinHandle(Child) = null,
+        released: bool = false,
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            if (self.h == null) {
+                self.h = cx.runtime().spawn(Child, .{ .sem = self.sem }) catch @panic("oom");
+                cx.yieldNow();
+                return .pending;
+            }
+            if (!self.released) {
+                self.released = true;
+                self.sem.release();
+            }
+            return switch (self.h.?.poll(cx)) {
+                .pending => .pending,
+                .ready => |r| blk: {
+                    (r catch break :blk .{ .ready = false }) catch break :blk .{ .ready = false };
+                    break :blk .{ .ready = true };
+                },
+            };
+        }
+    };
+    const Far = struct {
+        pub const Output = bool;
+        sem: *C,
+        pad: [100_000]u8 align(8) = @splat(0),
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            const w: *C.Waiter = @ptrCast(@alignCast(self.pad[80_000..].ptr));
+            w.* = .{};
+            return switch (self.sem.acquire(cx, w)) {
+                .pending => .{ .ready = false },
+                .ready => |v| blk: {
+                    v catch |err| break :blk .{ .ready = err == error.InvalidWaiter };
+                    break :blk .{ .ready = false };
+                },
+            };
+        }
+    };
+    const External = struct {
+        pub const Output = bool;
+        sem: *C,
+        w: *C.Waiter,
+        pub fn poll(self: *@This(), cx: *Context) Poll(bool) {
+            return switch (self.sem.acquire(cx, self.w)) {
+                .pending => .{ .ready = false },
+                .ready => |v| blk: {
+                    v catch |err| break :blk .{ .ready = err == error.InvalidWaiter };
+                    break :blk .{ .ready = false };
+                },
+            };
+        }
+    };
+    try withRuntime(.{ .current_thread = true }, struct {
+        fn f(r: *rt.Runtime) !void {
+            var sem: C = .init(0);
+            try testing.expect(try r.blockOn(Parent, .{ .sem = &sem }));
+            try testing.expectEqual(@as(usize, 0), sem.available());
+            try testing.expect(try r.blockOn(Far, .{ .sem = &sem }));
+            var waiter: C.Waiter = .{};
+            try testing.expect(try r.blockOn(External, .{ .sem = &sem, .w = &waiter }));
+            sem.release();
+            try testing.expectEqual(@as(usize, 1), sem.available());
+        }
+    }.f);
+}

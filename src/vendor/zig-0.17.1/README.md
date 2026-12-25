@@ -14,7 +14,11 @@ behind `std.Io`:
 `Uring.zig` and `Dispatch.zig` here are the 0.17.1 files with the minimal patches
 in `*.patch`. The patches remove the `net_accept` switch prongs, which referred to an
 operation that no longer exists. `Uring.zig` also imports `std` as a module
-instead of `../std.zig`, and fixes one runtime bug (below). Nothing else is changed. `spindle.evented` uses these
+instead of `../std.zig`, fixes one runtime bug (below), and (with `Dispatch.zig`)
+offers a 520 KiB fiber stack (plus one page of padding) only when the
+application explicitly sets `Runtime.Options.compact_stacks = true`.
+Otherwise the upstream 60 MiB capacity is preserved. Compact stacks require
+bounded caller stack use and are not a drop-in promise of equal capacity. `spindle.evented` uses these
 files only when built with Zig 0.17.1. Drop them once upstream compiles again.
 
 Known upstream runtime bugs in `Dispatch.zig` (macOS); `spindle.evented` works

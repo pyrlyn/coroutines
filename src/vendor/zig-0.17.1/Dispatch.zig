@@ -43,6 +43,7 @@ backing_allocator_needs_mutex: bool,
 backing_allocator_mutex: Mutex,
 /// Does not need to be thread-safe if not used elsewhere.
 backing_allocator: Allocator,
+fiber_allocation_size: usize,
 main_fiber: Fiber,
 main_loop_stack: [*]align(builtin.target.stackAlignment()) u8,
 exit_semaphore: c.dispatch.semaphore_t,
@@ -193,33 +194,35 @@ const Fiber = struct {
     const max_result_size = max_result_align.forward(512);
     /// This includes any stack realignments that need to happen, and also the
     /// initial frame return address slot and argument frame, depending on target.
-    const min_stack_size = 60 * 1024 * 1024;
     const max_context_align: Alignment = .@"16";
     const max_context_size = max_context_align.forward(1024);
     const max_closure_size: usize = @sizeOf(AsyncClosure);
     const max_closure_align: Alignment = .of(AsyncClosure);
-    const allocation_size = std.mem.alignForward(
-        usize,
-        max_closure_align.max(max_context_align).forward(
-            max_result_align.forward(@sizeOf(Fiber)) + max_result_size + min_stack_size,
-        ) + max_closure_size + max_context_size,
-        std.heap.page_size_max,
-    );
+    fn allocationSize(compact: bool) usize {
+        const min_stack_size: usize = if (compact) 520 * 1024 else 60 * 1024 * 1024;
+        return std.mem.alignForward(
+            usize,
+            max_closure_align.max(max_context_align).forward(
+                max_result_align.forward(@sizeOf(Fiber)) + max_result_size + min_stack_size,
+            ) + max_closure_size + max_context_size,
+            std.heap.page_size_max,
+        ) + if (compact) @as(usize, 4096) else 0;
+    }
 
     fn create(ev: *Evented) error{OutOfMemory}!*Fiber {
-        return @ptrCast(try ev.allocator().alignedAlloc(u8, .of(Fiber), allocation_size));
+        return @ptrCast(try ev.allocator().alignedAlloc(u8, .of(Fiber), ev.fiber_allocation_size));
     }
 
     fn destroy(fiber: *Fiber, ev: *Evented) void {
-        ev.allocator().free(fiber.allocatedSlice());
+        ev.allocator().free(fiber.allocatedSlice(ev.fiber_allocation_size));
     }
 
-    fn allocatedSlice(f: *Fiber) []align(@alignOf(Fiber)) u8 {
+    fn allocatedSlice(f: *Fiber, allocation_size: usize) []align(@alignOf(Fiber)) u8 {
         return @as([*]align(@alignOf(Fiber)) u8, @ptrCast(f))[0..allocation_size];
     }
 
-    fn allocatedEnd(f: *Fiber) [*]u8 {
-        const allocated_slice = f.allocatedSlice();
+    fn allocatedEnd(f: *Fiber, allocation_size: usize) [*]u8 {
+        const allocated_slice = f.allocatedSlice(allocation_size);
         return allocated_slice[allocated_slice.len..].ptr;
     }
 
@@ -469,6 +472,7 @@ pub fn io(ev: *Evented) Io {
 }
 
 pub const InitOptions = struct {
+    compact_stacks: bool = false,
     backing_allocator_needs_mutex: bool = true,
     target_queue: ?c.dispatch.queue_t = .TARGET_DEFAULT,
     /// Upper limit on the allowable delay in processing timeouts in order to improve power
@@ -504,6 +508,7 @@ pub fn init(ev: *Evented, backing_allocator: Allocator, options: InitOptions) !v
         .backing_allocator_needs_mutex = options.backing_allocator_needs_mutex,
         .backing_allocator_mutex = undefined,
         .backing_allocator = backing_allocator,
+        .fiber_allocation_size = Fiber.allocationSize(options.compact_stacks),
         .main_fiber = .{
             .required_align = {},
             .evented = ev,
@@ -988,9 +993,9 @@ const AsyncClosure = struct {
     start: *const fn (context: *const anyopaque, result: *anyopaque) void,
     result_align: Alignment,
 
-    fn fromFiber(fiber: *Fiber) *AsyncClosure {
+    fn fromFiber(fiber: *Fiber, allocation_size: usize) *AsyncClosure {
         return @ptrFromInt(Fiber.max_context_align.max(.of(AsyncClosure)).backward(
-            @intFromPtr(fiber.allocatedEnd()) - Fiber.max_context_size,
+            @intFromPtr(fiber.allocatedEnd(allocation_size)) - Fiber.max_context_size,
         ) - @sizeOf(AsyncClosure));
     }
 
@@ -1064,7 +1069,7 @@ fn concurrent(
         error.OutOfMemory => return error.ConcurrencyUnavailable,
     };
 
-    const closure: *AsyncClosure = .fromFiber(fiber);
+    const closure: *AsyncClosure = .fromFiber(fiber, ev.fiber_allocation_size);
     fiber.* = .{
         .required_align = {},
         .evented = ev,
@@ -1330,9 +1335,9 @@ const Group = struct {
         fiber: *Fiber,
         start: *const fn (context: *const anyopaque) void,
 
-        fn fromFiber(fiber: *Fiber) *Group.AsyncClosure {
+        fn fromFiber(fiber: *Fiber, allocation_size: usize) *Group.AsyncClosure {
             return @ptrFromInt(Fiber.max_context_align.max(.of(Group.AsyncClosure)).backward(
-                @intFromPtr(fiber.allocatedEnd()) - Fiber.max_context_size,
+                @intFromPtr(fiber.allocatedEnd(allocation_size)) - Fiber.max_context_size,
             ) - @sizeOf(Group.AsyncClosure));
         }
 
@@ -1404,7 +1409,7 @@ fn groupConcurrent(
         error.OutOfMemory => return error.ConcurrencyUnavailable,
     };
 
-    const closure: *Group.AsyncClosure = .fromFiber(fiber);
+    const closure: *Group.AsyncClosure = .fromFiber(fiber, ev.fiber_allocation_size);
     fiber.* = .{
         .required_align = {},
         .evented = ev,

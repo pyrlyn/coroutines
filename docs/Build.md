@@ -59,8 +59,11 @@ default suites are `switch spawn procs sweep bytasks`; set `SUITES` to choose ot
 example `SUITES=evented bench/run.sh`. The header of each file takes `MACHINE`,
 `ZIG_VERSION` and `BENCH_MODE` from the environment when they are set.
 
-`zig-out/bin/bench [suite]` runs one suite directly, and `zig-out/bin/bench-rt [workers]`
-runs the `rt` workloads.
+`zig-out/bin/bench [suite]` runs one suite directly, and `zig-out/bin/bench-rt [ct|mt] [workload] [workers] [n]`
+runs the `rt` workloads (optional scheduler, size override).
+
+Process-level wall time and peak RSS: [pyrlyn/zbmk](https://github.com/pyrlyn/zbmk) on
+`PATH`, then `bench/zbmk/run.sh [label]`. zbmk is not a Zig dependency.
 
 See [[benchmarks]] for the recorded results.
 

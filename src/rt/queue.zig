@@ -12,13 +12,12 @@
 //! and checks room against a cached `steal`: a spawn loop then touches no
 //! cache line that thieves write or read. Unpublished tasks are invisible to
 //! thieves until the owner publishes (the runtime does so after every poll).
+//! Overflow hands a batch of displaced nodes to the injector in one call.
 const std = @import("std");
 
 pub const capacity: u32 = 256;
 const mask: u32 = capacity - 1;
 
-/// What the queue needs from an element: an intrusive `next` link, used only
-/// to hand an overflow batch to the injector.
 pub fn LocalQueue(comptime Node: type) type {
     return struct {
         const Self = @This();
@@ -65,6 +64,23 @@ pub fn LocalQueue(comptime Node: type) type {
             return q.ptail.raw -% realOf(q.head.load(.monotonic));
         }
 
+        /// Owner only: writable slots, accounting for any active thief's
+        /// claim. A thief can only free additional room until this owner pushes.
+        pub fn ownerRoom(q: *Self) usize {
+            const steal = stealOf(q.head.load(.acquire));
+            q.cached_steal = steal;
+            return capacity - (q.ptail.raw -% steal);
+        }
+
+        /// Appends a batch guaranteed to fit by ownerRoom. Publish the private
+        /// tail once after all slots are written, including to a remote monitor.
+        pub fn pushFittingBatch(q: *Self, nodes: []const *Node) void {
+            std.debug.assert(nodes.len <= q.ownerRoom());
+            const tail = q.ptail.raw;
+            for (nodes, 0..) |node, i| q.buf[(tail +% @as(u32, @intCast(i))) & mask].store(node, .monotonic);
+            q.ptail.store(tail +% @as(u32, @intCast(nodes.len)), .release);
+        }
+
         /// Owner only: tasks pushed since the last `publish`.
         pub fn unpublished(q: *const Self) u32 {
             return q.ptail.raw -% q.tail.load(.monotonic);
@@ -90,9 +106,9 @@ pub fn LocalQueue(comptime Node: type) type {
         }
 
         /// Owner only. Pushes `n` at the tail (unpublished); on overflow,
-        /// calls `overflow(ctx, first, last, count)` with a linked batch (via
-        /// `next`) of half the ring plus `n`.
-        pub fn push(q: *Self, n: *Node, ctx: anytype, comptime overflow: fn (@TypeOf(ctx), *Node, *Node, usize) void) void {
+        /// calls `overflow(ctx, nodes)` once with the displaced tasks in FIFO
+        /// order (half the ring plus `n`). The slice is borrowed for the call.
+        pub fn push(q: *Self, n: *Node, ctx: anytype, comptime overflow: fn (@TypeOf(ctx), []const *Node) void) void {
             const t = q.ptail.raw;
             if (t -% q.cached_steal < capacity) {
                 @branchHint(.likely);
@@ -113,26 +129,27 @@ pub fn LocalQueue(comptime Node: type) type {
                 q.publish();
                 if (steal != real) {
                     // A thief is copying; it will free room soon. Do not wait.
-                    n.next = null;
-                    overflow(ctx, n, n, 1);
+                    overflow(ctx, &.{n});
                     return;
                 }
                 const half = capacity / 2;
                 if (q.head.cmpxchgStrong(h, pack(real +% half, real +% half), .release, .monotonic) != null) continue;
                 q.cached_steal = real +% half;
-                const first = q.buf[real & mask].load(.monotonic).?;
-                var prev = first;
-                var i: u32 = 1;
-                while (i < half) : (i += 1) {
-                    const cur = q.buf[(real +% i) & mask].load(.monotonic).?;
-                    prev.next = cur;
-                    prev = cur;
-                }
-                prev.next = n;
-                n.next = null;
-                overflow(ctx, first, n, half + 1);
+                var batch: [half + 1]*Node = undefined;
+                for (batch[0..half], 0..) |*item, i| item.* = q.buf[(real +% @as(u32, @intCast(i))) & mask].load(.monotonic).?;
+                batch[half] = n;
+                overflow(ctx, &batch);
                 return;
             }
+        }
+
+        /// Owner only, no concurrent thief (one-worker runtime). No CAS.
+        pub fn popUnshared(q: *Self) ?*Node {
+            const real = realOf(q.head.raw);
+            if (real == q.ptail.raw) return null;
+            const next_real = real +% 1;
+            q.head.store(pack(next_real, next_real), .monotonic);
+            return q.buf[real & mask].load(.monotonic);
         }
 
         /// Owner only. Pops from the head (published or not).
@@ -208,16 +225,11 @@ pub fn LocalQueue(comptime Node: type) type {
 }
 
 const testing = std.testing;
-const TNode = struct { next: ?*TNode = null, id: usize = 0 };
+const TNode = struct { id: usize = 0 };
 const Sink = struct {
     got: usize = 0,
-    fn overflow(s: *Sink, first: *TNode, last: *TNode, count: usize) void {
-        var c: usize = 0;
-        var it: ?*TNode = first;
-        while (it) |n| : (it = n.next) c += 1;
-        std.debug.assert(c == count);
-        _ = last;
-        s.got += count;
+    fn overflow(s: *Sink, nodes: []const *TNode) void {
+        s.got += nodes.len;
     }
 };
 
@@ -265,10 +277,8 @@ test "LocalQueue concurrent push/pop/steal loses nothing" {
         done: std.atomic.Value(bool) = .init(false),
         count: std.atomic.Value(usize) = .init(0),
         overflowed: std.atomic.Value(usize) = .init(0),
-        fn overflow(s: *@This(), first: *TNode, last: *TNode, c: usize) void {
-            _ = first;
-            _ = last;
-            _ = s.overflowed.fetchAdd(c, .monotonic);
+        fn overflow(s: *@This(), nodes: []const *TNode) void {
+            _ = s.overflowed.fetchAdd(nodes.len, .monotonic);
         }
         fn thief(s: *@This()) void {
             var mine: LocalQueue(TNode) = .{};
@@ -313,4 +323,19 @@ test "LocalQueue: popping an unpublished task leaves the queue empty for others"
     try testing.expectEqual(@as(u32, 0), q.len());
     q.publish();
     try testing.expectEqual(@as(u32, 1), q.len());
+}
+
+test "bounded batch append has exact FIFO order and available room" {
+    var q: LocalQueue(TNode) = .{};
+    var nodes: [capacity]TNode = undefined;
+    var batch: [capacity]*TNode = undefined;
+    for (&nodes, &batch) |*n, *p| p.* = n;
+    try testing.expectEqual(@as(usize, capacity), q.ownerRoom());
+    q.pushFittingBatch(batch[0..128]);
+    try testing.expectEqual(@as(usize, 128), q.ownerRoom());
+    for (batch[0..64]) |expected| try testing.expectEqual(expected, q.pop().?);
+    try testing.expectEqual(@as(usize, 192), q.ownerRoom());
+    q.pushFittingBatch(batch[128..]);
+    for (batch[64..]) |expected| try testing.expectEqual(expected, q.pop().?);
+    try testing.expectEqual(@as(usize, capacity), q.ownerRoom());
 }

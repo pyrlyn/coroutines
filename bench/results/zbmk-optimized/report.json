@@ -1,0 +1,4042 @@
+{
+  "format_version": 5,
+  "suite": {
+    "name": "spindle",
+    "description": "spindle: throughput, latency and memory at small and large sizes",
+    "profile": "server",
+    "path": "bench/zbmk/suite.toml",
+    "sha256": "380428e750e708d238e84bd5289d8e15cefb36c9786124ba3df211e34be66292"
+  },
+  "started_unix_ms": 1798208393033,
+  "finished_unix_ms": 1798208416986,
+  "zbmk": {
+    "version": "0.1.0",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "target": "x86_64-unknown-linux-gnu",
+    "profile": "release",
+    "rustflags": ""
+  },
+  "host": {
+    "os": "Linux",
+    "os_version": "Ubuntu 24.04.5 LTS",
+    "kernel": "6.12.120+",
+    "arch": "x86_64",
+    "cpu_brand": "Intel(R) Xeon(R) Processor",
+    "physical_cores": 4,
+    "logical_cores": 4,
+    "total_memory_bytes": 16780632064
+  },
+  "env": {},
+  "tools": [],
+  "runtimes": [
+    {
+      "name": "bench",
+      "kind": "cli",
+      "program": "/workspace/bench/zbmk/../../zig-out/bin/bench",
+      "path": "/workspace/bench/zbmk/../../zig-out/bin/bench",
+      "status": "ok",
+      "note": null,
+      "version": null,
+      "binary_sha256": "ed3897918d41d32b45b62eb5b0e0becbc045c81345f411543f13c80921b1e37c",
+      "binary_size_bytes": 4966600
+    },
+    {
+      "name": "bench-rt",
+      "kind": "cli",
+      "program": "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+      "path": "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+      "status": "ok",
+      "note": null,
+      "version": null,
+      "binary_sha256": "d6be757d75779e50c475ef33ad70b33557170e488f431b1a7d2999d493b2c91a",
+      "binary_size_bytes": 4190832
+    },
+    {
+      "name": "bench-mem",
+      "kind": "cli",
+      "program": "/workspace/bench/zbmk/../../zig-out/bin/bench-mem",
+      "path": "/workspace/bench/zbmk/../../zig-out/bin/bench-mem",
+      "status": "ok",
+      "note": null,
+      "version": null,
+      "binary_sha256": "3241702fb2b5025c4a0efdb23405f50981d2f97a9aef5942158081435fdb0030",
+      "binary_size_bytes": 4247976
+    }
+  ],
+  "cases": [
+    {
+      "benchmark": "sm-switch",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "sm-switch"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 22815877,
+        "user_cpu_ns": 22694000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 99.4658237331837,
+        "peak_rss_bytes": 4214784,
+        "rss_samples": 11,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 22674362
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 20369338.0,
+          "max": 22913168.0,
+          "mean": 22030703.4,
+          "stddev": 1151796.0741742873,
+          "p50": 22720799.0,
+          "p95": 22906022.6,
+          "p99": 22911738.92
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 19030000.0,
+          "max": 22605000.0,
+          "mean": 21119200.0,
+          "stddev": 1535842.6677234878,
+          "p50": 21121000.0,
+          "p95": 22599600.0,
+          "p99": 22603920.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3806000.0,
+          "mean": 801000.0,
+          "stddev": 1682054.6959002255,
+          "p50": 0.0,
+          "p95": 3084599.9999999995,
+          "p99": 3661720.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 99.2865480477367,
+          "max": 99.66321549250632,
+          "mean": 99.49482091428725,
+          "stddev": 0.13838641967698348,
+          "p50": 99.49033922618653,
+          "p95": 99.64276449625986,
+          "p99": 99.65912529325703
+        },
+        "cores_used_mean": 0.9949482091428724,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4476928.0,
+          "max": 4476928.0,
+          "mean": 4476928.0,
+          "stddev": 0.0,
+          "p50": 4476928.0,
+          "p95": 4476928.0,
+          "p99": 4476928.0
+        },
+        "rss_sampled": {
+          "count": 54,
+          "min_bytes": 184320,
+          "max_bytes": 2174976,
+          "mean_bytes": 1989821.6296296297
+        },
+        "ops_per_run": 10000000,
+        "throughput_per_s": 453911970.87243253,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 20162606.0,
+          "max": 22782658.0,
+          "mean": 21883759.4,
+          "stddev": 1169294.3696476948,
+          "p50": 22584164.0,
+          "p95": 22770022.6,
+          "p99": 22780130.92
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 21272771,
+          "user_cpu_ns": 21121000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.2865480477367,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 21169888
+        },
+        {
+          "wall_ns": 22877441,
+          "user_cpu_ns": 22578000,
+          "sys_cpu_ns": 199000,
+          "cpu_percent": 99.56096051127396,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 22719481
+        },
+        {
+          "wall_ns": 22720799,
+          "user_cpu_ns": 22605000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.49033922618653,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 22584164
+        },
+        {
+          "wall_ns": 20369338,
+          "user_cpu_ns": 20262000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.47304129373276,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 20162606
+        },
+        {
+          "wall_ns": 22913168,
+          "user_cpu_ns": 19030000,
+          "sys_cpu_ns": 3806000,
+          "cpu_percent": 99.66321549250632,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 22782658
+        }
+      ]
+    },
+    {
+      "benchmark": "sm-parallel-small",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "sm-parallel",
+        "t=10000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 5963735,
+        "user_cpu_ns": 20153000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 337.92581326970435,
+        "peak_rss_bytes": 4476928,
+        "rss_samples": 3,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 5829424
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 5775843.0,
+          "max": 5991676.0,
+          "mean": 5861466.0,
+          "stddev": 101439.89107594705,
+          "p50": 5807214.0,
+          "p95": 5983264.4,
+          "p99": 5989993.68
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 19796000.0,
+          "max": 20232000.0,
+          "mean": 19983000.0,
+          "stddev": 191209.3093967969,
+          "p50": 19943000.0,
+          "p95": 20210800.0,
+          "p99": 20227760.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 187000.0,
+          "mean": 37400.0,
+          "stddev": 83628.94235849213,
+          "p50": 0.0,
+          "p95": 149599.99999999997,
+          "p99": 179520.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 337.6684587083814,
+          "max": 343.41768703547,
+          "mean": 341.5872438152572,
+          "stddev": 2.3069573156514913,
+          "p50": 342.6953478475367,
+          "p95": 343.28171922124756,
+          "p99": 343.3904934726255
+        },
+        "cores_used_mean": 3.415872438152572,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4476928.0,
+          "max": 4476928.0,
+          "mean": 4476928.0,
+          "stddev": 0.0,
+          "p50": 4476928.0,
+          "p95": 4476928.0,
+          "p99": 4476928.0
+        },
+        "rss_sampled": {
+          "count": 15,
+          "min_bytes": 184320,
+          "max_bytes": 3543040,
+          "mean_bytes": 2426470.4
+        },
+        "ops_per_run": 10000,
+        "throughput_per_s": 1706057.836043065,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 5640795.0,
+          "max": 5833388.0,
+          "mean": 5723582.0,
+          "stddev": 89339.53144884968,
+          "p50": 5680148.0,
+          "p95": 5827896.6,
+          "p99": 5832289.72
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 5991676,
+          "user_cpu_ns": 20232000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 337.6684587083814,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 5833388
+        },
+        {
+          "wall_ns": 5782979,
+          "user_cpu_ns": 19818000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 342.6953478475367,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 5657648
+        },
+        {
+          "wall_ns": 5949618,
+          "user_cpu_ns": 20126000,
+          "sys_cpu_ns": 187000,
+          "cpu_percent": 341.41687752053997,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 5805931
+        },
+        {
+          "wall_ns": 5775843,
+          "user_cpu_ns": 19796000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 342.7378479643578,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 5640795
+        },
+        {
+          "wall_ns": 5807214,
+          "user_cpu_ns": 19943000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 343.41768703547,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 5680148
+        }
+      ]
+    },
+    {
+      "benchmark": "sm-parallel-large",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "sm-parallel",
+        "t=100000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 48981086,
+        "user_cpu_ns": 184644000,
+        "sys_cpu_ns": 3846000,
+        "cpu_percent": 384.82201068387906,
+        "peak_rss_bytes": 5644288,
+        "rss_samples": 23,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 48803901
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 48893269.0,
+          "max": 49308917.0,
+          "mean": 49071482.2,
+          "stddev": 173284.86516917744,
+          "p50": 49046489.0,
+          "p95": 49282812.4,
+          "p99": 49303696.08
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 183635000.0,
+          "max": 188486000.0,
+          "mean": 185946800.0,
+          "stddev": 2393779.7935482706,
+          "p50": 185224000.0,
+          "p95": 188485600.0,
+          "p99": 188485920.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 4396000.0,
+          "mean": 2557000.0,
+          "stddev": 2335682.555485655,
+          "p50": 4180000.0,
+          "p95": 4358600.0,
+          "p99": 4388520.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 382.2513481689326,
+          "max": 385.2129216672959,
+          "mean": 384.1435420937861,
+          "stddev": 1.2959065570237156,
+          "p50": 384.6848530418369,
+          "p95": 385.20945333262273,
+          "p99": 385.2122280003613
+        },
+        "cores_used_mean": 3.841435420937861,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 5513216.0,
+          "max": 5701632.0,
+          "mean": 5603328.0,
+          "stddev": 85526.99092099523,
+          "p50": 5644288.0,
+          "p95": 5690163.2,
+          "p99": 5699338.24
+        },
+        "rss_sampled": {
+          "count": 115,
+          "min_bytes": 184320,
+          "max_bytes": 5701632,
+          "mean_bytes": 5460074.852173913
+        },
+        "ops_per_run": 100000,
+        "throughput_per_s": 2037843.4788749868,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 48715622.0,
+          "max": 49002921.0,
+          "mean": 48831991.6,
+          "stddev": 113902.77833003021,
+          "p50": 48847818.0,
+          "p95": 48973018.2,
+          "p99": 48996940.44
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 48893269,
+          "user_cpu_ns": 183905000,
+          "sys_cpu_ns": 4180000,
+          "cpu_percent": 384.6848530418369,
+          "peak_rss_bytes": 5701632,
+          "rss_samples": 22,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 48715622
+        },
+        {
+          "wall_ns": 49046489,
+          "user_cpu_ns": 183635000,
+          "sys_cpu_ns": 4396000,
+          "cpu_percent": 383.3730075969352,
+          "peak_rss_bytes": 5513216,
+          "rss_samples": 23,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 48847818
+        },
+        {
+          "wall_ns": 49308917,
+          "user_cpu_ns": 188484000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 382.2513481689326,
+          "peak_rss_bytes": 5644288,
+          "rss_samples": 23,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 48853407
+        },
+        {
+          "wall_ns": 48930342,
+          "user_cpu_ns": 188486000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 385.2129216672959,
+          "peak_rss_bytes": 5644288,
+          "rss_samples": 24,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 48740190
+        },
+        {
+          "wall_ns": 49178394,
+          "user_cpu_ns": 185224000,
+          "sys_cpu_ns": 4209000,
+          "cpu_percent": 385.19557999392987,
+          "peak_rss_bytes": 5513216,
+          "rss_samples": 23,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 49002921
+        }
+      ]
+    },
+    {
+      "benchmark": "sm-1thread-small",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "sm-1thread",
+        "t=10000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 19489228,
+        "user_cpu_ns": 15521000,
+        "sys_cpu_ns": 3880000,
+        "cpu_percent": 99.54729864107496,
+        "peak_rss_bytes": 4476928,
+        "rss_samples": 10,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 19371938
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 19305524.0,
+          "max": 20221965.0,
+          "mean": 19516734.8,
+          "stddev": 395713.4584938956,
+          "p50": 19374431.0,
+          "p95": 20052521.8,
+          "p99": 20188076.36
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 19194000.0,
+          "max": 20146000.0,
+          "mean": 19438200.0,
+          "stddev": 398022.86366489046,
+          "p50": 19291000.0,
+          "p95": 19978000.0,
+          "p99": 20112400.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "stddev": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 99.41469430395858,
+          "max": 99.73311265728918,
+          "mean": 99.59733799003865,
+          "stddev": 0.11815772311722668,
+          "p50": 99.6243441228387,
+          "p95": 99.7158495996657,
+          "p99": 99.72966004576449
+        },
+        "cores_used_mean": 0.9959733799003865,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4476928.0,
+          "max": 4476928.0,
+          "mean": 4476928.0,
+          "stddev": 0.0,
+          "p50": 4476928.0,
+          "p95": 4476928.0,
+          "p99": 4476928.0
+        },
+        "rss_sampled": {
+          "count": 50,
+          "min_bytes": 196608,
+          "max_bytes": 2400256,
+          "mean_bytes": 2177925.12
+        },
+        "ops_per_run": 10000,
+        "throughput_per_s": 512380.7902539107,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 19192481.0,
+          "max": 20067696.0,
+          "mean": 19398490.2,
+          "stddev": 375142.0342799511,
+          "p50": 19249191.0,
+          "p95": 19907142.6,
+          "p99": 20035585.32
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 19305524,
+          "user_cpu_ns": 19254000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.73311265728918,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 19192481
+        },
+        {
+          "wall_ns": 19374431,
+          "user_cpu_ns": 19306000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.64679736917176,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 19264929
+        },
+        {
+          "wall_ns": 19307005,
+          "user_cpu_ns": 19194000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.41469430395858,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 19218154
+        },
+        {
+          "wall_ns": 20221965,
+          "user_cpu_ns": 20146000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.6243441228387,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 20067696
+        },
+        {
+          "wall_ns": 19374749,
+          "user_cpu_ns": 19291000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.567741496935,
+          "peak_rss_bytes": 4476928,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 19249191
+        }
+      ]
+    },
+    {
+      "benchmark": "sm-1thread-large",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "sm-1thread",
+        "t=100000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 203802943,
+        "user_cpu_ns": 199448000,
+        "sys_cpu_ns": 3993000,
+        "cpu_percent": 99.82240541050479,
+        "peak_rss_bytes": 4534272,
+        "rss_samples": 99,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 203558154
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 185618601.0,
+          "max": 187555320.0,
+          "mean": 186117671.8,
+          "stddev": 820789.6711105105,
+          "p50": 185731463.0,
+          "p95": 187251838.6,
+          "p99": 187494623.72
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 181446000.0,
+          "max": 187439000.0,
+          "mean": 183577800.0,
+          "stddev": 2760307.1749354275,
+          "p50": 181928000.0,
+          "p95": 187066200.0,
+          "p99": 187364440.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 4027000.0,
+          "mean": 2385400.0,
+          "stddev": 2177792.06996444,
+          "p50": 3945000.0,
+          "p95": 4012600.0,
+          "p99": 4024120.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 99.8927728010347,
+          "max": 99.93798096476282,
+          "mean": 99.91696034212157,
+          "stddev": 0.016198372867527292,
+          "p50": 99.91673041397749,
+          "p95": 99.93469658116389,
+          "p99": 99.93732408804303
+        },
+        "cores_used_mean": 0.9991696034212157,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4534272.0,
+          "max": 4608000.0,
+          "mean": 4563763.2,
+          "stddev": 40382.48871974089,
+          "p50": 4534272.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 450,
+          "min_bytes": 184320,
+          "max_bytes": 4558848,
+          "mean_bytes": 4507984.782222223
+        },
+        "ops_per_run": 100000,
+        "throughput_per_s": 537294.4924190696,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 185455401.0,
+          "max": 187343035.0,
+          "mean": 185929451.0,
+          "stddev": 806488.4705260826,
+          "p50": 185510580.0,
+          "p95": 187045063.2,
+          "p99": 187283440.64
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 185618601,
+          "user_cpu_ns": 181446000,
+          "sys_cpu_ns": 4027000,
+          "cpu_percent": 99.92155904676817,
+          "peak_rss_bytes": 4534272,
+          "rss_samples": 90,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 185455401
+        },
+        {
+          "wall_ns": 187555320,
+          "user_cpu_ns": 187439000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.93798096476282,
+          "peak_rss_bytes": 4534272,
+          "rss_samples": 91,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 187343035
+        },
+        {
+          "wall_ns": 186037913,
+          "user_cpu_ns": 181928000,
+          "sys_cpu_ns": 3955000,
+          "cpu_percent": 99.91673041397749,
+          "peak_rss_bytes": 4534272,
+          "rss_samples": 90,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 185853176
+        },
+        {
+          "wall_ns": 185731463,
+          "user_cpu_ns": 185575000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.91575848406471,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 89,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 185510580
+        },
+        {
+          "wall_ns": 185645062,
+          "user_cpu_ns": 181501000,
+          "sys_cpu_ns": 3945000,
+          "cpu_percent": 99.8927728010347,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 90,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 185485063
+        }
+      ]
+    },
+    {
+      "benchmark": "io-group-small",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "io-group",
+        "t=10000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 9983146,
+        "user_cpu_ns": 21563000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 215.99403634886238,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 5,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 9785961
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 6213946.0,
+          "max": 7453789.0,
+          "mean": 7142988.8,
+          "stddev": 521339.95216480386,
+          "p50": 7350049.0,
+          "p95": 7433793.0,
+          "p99": 7449789.8
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 13978000.0,
+          "max": 21353000.0,
+          "mean": 19034200.0,
+          "stddev": 3229038.432722658,
+          "p50": 20986000.0,
+          "p95": 21332400.0,
+          "p99": 21348880.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 6989000.0,
+          "mean": 2102200.0,
+          "stddev": 3128673.0733651286,
+          "p50": 0.0,
+          "p95": 6295600.0,
+          "p99": 6850320.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 285.52190604443587,
+          "max": 341.97271749706226,
+          "mean": 297.35393372314485,
+          "stddev": 24.95346543733809,
+          "p50": 286.4717528226248,
+          "p95": 331.0341128179265,
+          "p99": 339.7849965612351
+        },
+        "cores_used_mean": 2.9735393372314487,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 19,
+          "min_bytes": 192512,
+          "max_bytes": 3375104,
+          "mean_bytes": 2538873.263157895
+        },
+        "ops_per_run": 10000,
+        "throughput_per_s": 1399974.1956756252,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 5993209.0,
+          "max": 7221865.0,
+          "mean": 6949799.4,
+          "stddev": 535863.9691193093,
+          "p50": 7173678.0,
+          "p95": 7221636.6,
+          "p99": 7221819.32
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 7343351,
+          "user_cpu_ns": 13978000,
+          "sys_cpu_ns": 6989000,
+          "cpu_percent": 285.5235981502178,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 7221865
+        },
+        {
+          "wall_ns": 7350049,
+          "user_cpu_ns": 20986000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 285.52190604443587,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 7139522
+        },
+        {
+          "wall_ns": 7353809,
+          "user_cpu_ns": 17604000,
+          "sys_cpu_ns": 3522000,
+          "cpu_percent": 287.27969410138337,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 7173678
+        },
+        {
+          "wall_ns": 6213946,
+          "user_cpu_ns": 21250000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 341.97271749706226,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 5993209
+        },
+        {
+          "wall_ns": 7453789,
+          "user_cpu_ns": 21353000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 286.4717528226248,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 7220723
+        }
+      ]
+    },
+    {
+      "benchmark": "io-group-large",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "io-group",
+        "t=100000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 73769249,
+        "user_cpu_ns": 195441000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 264.9355966738932,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 33,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 73440451
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 62356514.0,
+          "max": 74165011.0,
+          "mean": 69583511.4,
+          "stddev": 6172164.846289088,
+          "p50": 73929224.0,
+          "p95": 74163422.4,
+          "p99": 74164693.28
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 191819000.0,
+          "max": 196674000.0,
+          "mean": 194548200.0,
+          "stddev": 2285579.0732328645,
+          "p50": 195828000.0,
+          "p95": 196557000.0,
+          "p99": 196650600.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3996000.0,
+          "mean": 1663600.0,
+          "stddev": 2070536.3556334865,
+          "p50": 476000.0,
+          "p95": 3966000.0,
+          "p99": 3990000.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 264.3955651809989,
+          "max": 314.0457787617826,
+          "mean": 283.8515139043833,
+          "stddev": 26.375419988583147,
+          "p50": 264.868193395348,
+          "p95": 313.51771909353573,
+          "p99": 313.9401668281333
+        },
+        "cores_used_mean": 2.838515139043833,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 159,
+          "min_bytes": 143360,
+          "max_bytes": 3383296,
+          "mean_bytes": 3276593.9119496853
+        },
+        "ops_per_run": 100000,
+        "throughput_per_s": 1437122.070847376,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 62090395.0,
+          "max": 73925047.0,
+          "mean": 69328606.0,
+          "stddev": 6177410.150611015,
+          "p50": 73682505.0,
+          "p95": 73918063.2,
+          "p99": 73923650.24
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 73929224,
+          "user_cpu_ns": 191819000,
+          "sys_cpu_ns": 3996000,
+          "cpu_percent": 264.868193395348,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 34,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 73682505
+        },
+        {
+          "wall_ns": 63309740,
+          "user_cpu_ns": 196674000,
+          "sys_cpu_ns": 476000,
+          "cpu_percent": 311.40548042054826,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 28,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 63054955
+        },
+        {
+          "wall_ns": 62356514,
+          "user_cpu_ns": 195828000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 314.0457787617826,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 29,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 62090395
+        },
+        {
+          "wall_ns": 74157068,
+          "user_cpu_ns": 192331000,
+          "sys_cpu_ns": 3846000,
+          "cpu_percent": 264.5425517632385,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 35,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 73890128
+        },
+        {
+          "wall_ns": 74165011,
+          "user_cpu_ns": 196089000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 264.3955651809989,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 33,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 73925047
+        }
+      ]
+    },
+    {
+      "benchmark": "ev-switch",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "ev-switch"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 1341602726,
+        "user_cpu_ns": 104328000,
+        "sys_cpu_ns": 237869000,
+        "cpu_percent": 25.506582043125636,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 650,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 1341366016
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 1338202523.0,
+          "max": 1347433128.0,
+          "mean": 1341898552.8,
+          "stddev": 3769674.297419102,
+          "p50": 1340249147.0,
+          "p95": 1346750270.6,
+          "p99": 1347296556.52
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 98636000.0,
+          "max": 121868000.0,
+          "mean": 108073200.0,
+          "stddev": 9333326.695235735,
+          "p50": 108988000.0,
+          "p95": 119624400.0,
+          "p99": 121419280.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 225184000.0,
+          "max": 240157000.0,
+          "mean": 234038200.0,
+          "stddev": 6459399.561878798,
+          "p50": 235404000.0,
+          "p95": 240052600.0,
+          "p99": 240136120.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 25.3170199709749,
+          "max": 25.75652867575926,
+          "mean": 25.49415988750568,
+          "stddev": 0.18758263159262492,
+          "p50": 25.402814153031507,
+          "p95": 25.730032050333275,
+          "p99": 25.751229350674063
+        },
+        "cores_used_mean": 0.2549415988750568,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 3251,
+          "min_bytes": 196608,
+          "max_bytes": 3178496,
+          "mean_bytes": 2946605.1996308826
+        },
+        "ops_per_run": 400000,
+        "throughput_per_s": 298085.12660317105,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 1338013796.0,
+          "max": 1347211634.0,
+          "mean": 1341680622.0,
+          "stddev": 3762916.8309987932,
+          "p50": 1340034066.0,
+          "p95": 1346527867.6,
+          "p99": 1347074880.72
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 1344018841,
+          "user_cpu_ns": 108988000,
+          "sys_cpu_ns": 235404000,
+          "cpu_percent": 25.624045548629333,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 651,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1343792802
+        },
+        {
+          "wall_ns": 1338202523,
+          "user_cpu_ns": 98636000,
+          "sys_cpu_ns": 240157000,
+          "cpu_percent": 25.3170199709749,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 648,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1338013796
+        },
+        {
+          "wall_ns": 1339589125,
+          "user_cpu_ns": 100224000,
+          "sys_cpu_ns": 239635000,
+          "cpu_percent": 25.370391089133392,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 649,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1339350812
+        },
+        {
+          "wall_ns": 1347433128,
+          "user_cpu_ns": 121868000,
+          "sys_cpu_ns": 225184000,
+          "cpu_percent": 25.75652867575926,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 653,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1347211634
+        },
+        {
+          "wall_ns": 1340249147,
+          "user_cpu_ns": 110650000,
+          "sys_cpu_ns": 229811000,
+          "cpu_percent": 25.402814153031507,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 650,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1340034066
+        }
+      ]
+    },
+    {
+      "benchmark": "ev-group-small",
+      "runtime": "bench",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench",
+        "variant",
+        "ev-group",
+        "t=1000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 1042655880,
+        "user_cpu_ns": 45226000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 4.337576842706723,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 505,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": 1042347650
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 1042220438.0,
+          "max": 1045972516.0,
+          "mean": 1043928503.6,
+          "stddev": 1551424.7865131265,
+          "p50": 1044166912.0,
+          "p95": 1045721239.4,
+          "p99": 1045922260.68
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 793000.0,
+          "max": 33286000.0,
+          "mean": 17583400.0,
+          "stddev": 13080340.431349637,
+          "p50": 18234000.0,
+          "p95": 31952000.0,
+          "p99": 33019200.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 13324000.0,
+          "max": 47687000.0,
+          "mean": 28838800.0,
+          "stddev": 13811482.856666768,
+          "p50": 29174000.0,
+          "p95": 45340600.0,
+          "p99": 47217720.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 4.2860414525856765,
+          "max": 4.634921019282308,
+          "mean": 4.446699133888361,
+          "stddev": 0.14858870375465832,
+          "p50": 4.463845718949577,
+          "p95": 4.615513495875176,
+          "p99": 4.631039514600881
+        },
+        "cores_used_mean": 0.044466991338883606,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 2525,
+          "min_bytes": 208896,
+          "max_bytes": 3608576,
+          "mean_bytes": 3596940.115643564
+        },
+        "ops_per_run": 1000,
+        "throughput_per_s": 957.920007501939,
+        "ttfb_ns": {
+          "n": 5,
+          "min": 1041936633.0,
+          "max": 1045632743.0,
+          "mean": 1043650005.6,
+          "stddev": 1533152.1100966467,
+          "p50": 1043915755.0,
+          "p95": 1045398161.8,
+          "p99": 1045585826.76
+        }
+      },
+      "runs": [
+        {
+          "wall_ns": 1042220438,
+          "user_cpu_ns": 26616000,
+          "sys_cpu_ns": 18054000,
+          "cpu_percent": 4.2860414525856765,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 503,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1041936633
+        },
+        {
+          "wall_ns": 1045972516,
+          "user_cpu_ns": 793000,
+          "sys_cpu_ns": 47687000,
+          "cpu_percent": 4.634921019282308,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 506,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1045632743
+        },
+        {
+          "wall_ns": 1044166912,
+          "user_cpu_ns": 33286000,
+          "sys_cpu_ns": 13324000,
+          "cpu_percent": 4.463845718949577,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 506,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1043915755
+        },
+        {
+          "wall_ns": 1044716133,
+          "user_cpu_ns": 18234000,
+          "sys_cpu_ns": 29174000,
+          "cpu_percent": 4.5378834022466465,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 505,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1044459837
+        },
+        {
+          "wall_ns": 1042566519,
+          "user_cpu_ns": 8988000,
+          "sys_cpu_ns": 35955000,
+          "cpu_percent": 4.310804076377596,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 505,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": 1042305060
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-switch-ct-small",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "switch",
+        "0",
+        "2000000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 36259251,
+        "user_cpu_ns": 36144000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 99.68214732289975,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 18,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 36111288.0,
+          "max": 42320630.0,
+          "mean": 37587643.0,
+          "stddev": 2667629.0240355763,
+          "p50": 36356851.0,
+          "p95": 41251113.6,
+          "p99": 42106726.72
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 33194000.0,
+          "max": 42202000.0,
+          "mean": 36740800.0,
+          "stddev": 3303492.349014903,
+          "p50": 36065000.0,
+          "p95": 41007800.0,
+          "p99": 41963160.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3688000.0,
+          "mean": 737600.0,
+          "stddev": 1649323.7402038448,
+          "p50": 0.0,
+          "p95": 2950399.9999999995,
+          "p99": 3540480.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 99.65384515837194,
+          "max": 99.753744944155,
+          "mean": 99.70887951074387,
+          "stddev": 0.03775759954968785,
+          "p50": 99.71968753773278,
+          "p95": 99.74800594776737,
+          "p99": 99.75259714487747
+        },
+        "cores_used_mean": 0.9970887951074388,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 93,
+          "min_bytes": 180224,
+          "max_bytes": 2207744,
+          "mean_bytes": 2096403.2688172043
+        },
+        "ops_per_run": 2000000,
+        "throughput_per_s": 53208976.15208275,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 36356851,
+          "user_cpu_ns": 36231000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.65384515837194,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 18,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 36111288,
+          "user_cpu_ns": 36012000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.7250499622168,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 18,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 42320630,
+          "user_cpu_ns": 42202000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.71968753773278,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 21,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 36176398,
+          "user_cpu_ns": 36065000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.6920699512428,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 18,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 36973048,
+          "user_cpu_ns": 33194000,
+          "sys_cpu_ns": 3688000,
+          "cpu_percent": 99.753744944155,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 18,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-switch-ct-large",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "switch",
+        "0",
+        "20000000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 352815646,
+        "user_cpu_ns": 352700000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 99.96722197518417,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 171,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 352802539.0,
+          "max": 363856391.0,
+          "mean": 356148709.6,
+          "stddev": 4621545.527417944,
+          "p50": 353542954.0,
+          "p95": 362499785.0,
+          "p99": 363585069.8
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 352568000.0,
+          "max": 363675000.0,
+          "mean": 355164400.0,
+          "stddev": 4767864.595392784,
+          "p50": 353299000.0,
+          "p95": 361608600.0,
+          "p99": 363261720.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3965000.0,
+          "mean": 793000.0,
+          "stddev": 1773201.9061573332,
+          "p50": 0.0,
+          "p95": 3171999.999999999,
+          "p99": 3806400.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 99.93352117003897,
+          "max": 99.95210235300787,
+          "mean": 99.9462447085618,
+          "stddev": 0.007945403701211867,
+          "p50": 99.95014763942953,
+          "p95": 99.95208379872287,
+          "p99": 99.95209864215087
+        },
+        "cores_used_mean": 0.999462447085618,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 864,
+          "min_bytes": 184320,
+          "max_bytes": 2203648,
+          "mean_bytes": 2191639.703703704
+        },
+        "ops_per_run": 20000000,
+        "throughput_per_s": 56156317.46205827,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 363856391,
+          "user_cpu_ns": 363675000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.95014763942953,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 177,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 353468303,
+          "user_cpu_ns": 353299000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.95210235300787,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 171,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 357073361,
+          "user_cpu_ns": 352937000,
+          "sys_cpu_ns": 3965000,
+          "cpu_percent": 99.95200958158287,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 173,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 353542954,
+          "user_cpu_ns": 353343000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.94344279874971,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 172,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 352802539,
+          "user_cpu_ns": 352568000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.93352117003897,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 171,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-joinone-ct-small",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "joinone",
+        "0",
+        "20000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 1852731,
+        "user_cpu_ns": 1730000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 93.37567083402826,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 1,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 1374625.0,
+          "max": 1607183.0,
+          "mean": 1461886.4,
+          "stddev": 92512.13470026515,
+          "p50": 1461177.0,
+          "p95": 1581182.8,
+          "p99": 1601982.96
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 1539000.0,
+          "mean": 1123600.0,
+          "stddev": 634038.8789340919,
+          "p50": 1338000.0,
+          "p95": 1515400.0,
+          "p99": 1534280.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 1414000.0,
+          "mean": 282800.0,
+          "stddev": 632360.0240369405,
+          "p50": 0.0,
+          "p95": 1131199.9999999998,
+          "p99": 1357440.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 95.75760818774216,
+          "max": 96.77130149187948,
+          "mean": 96.21233902016107,
+          "stddev": 0.3753792143774452,
+          "p50": 96.19667718669737,
+          "p95": 96.67902504827572,
+          "p99": 96.75284620315873
+        },
+        "cores_used_mean": 0.9621233902016106,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 5,
+          "min_bytes": 192512,
+          "max_bytes": 241664,
+          "mean_bytes": 218726.4
+        },
+        "ops_per_run": 20000,
+        "throughput_per_s": 13680953.595299883,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 1607183,
+          "user_cpu_ns": 1539000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 95.75760818774216,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1477182,
+          "user_cpu_ns": 1421000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 96.19667718669737,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1374625,
+          "user_cpu_ns": 1320000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 96.02618896062563,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1461177,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 1414000,
+          "cpu_percent": 96.77130149187948,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1389265,
+          "user_cpu_ns": 1338000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 96.30991927386063,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-joinone-ct-large",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "joinone",
+        "0",
+        "200000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 8480335,
+        "user_cpu_ns": 8391000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 98.94656284215188,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 4,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 8307984.0,
+          "max": 8469157.0,
+          "mean": 8425079.4,
+          "stddev": 66325.07999467471,
+          "p50": 8444227.0,
+          "p95": 8467305.0,
+          "p99": 8468786.6
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 5605000.0,
+          "max": 8408000.0,
+          "mean": 7801600.0,
+          "stddev": 1229248.6729706076,
+          "p50": 8360000.0,
+          "p95": 8402000.0,
+          "p99": 8406800.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 2802000.0,
+          "mean": 560400.0,
+          "stddev": 1253092.4945908822,
+          "p50": 0.0,
+          "p95": 2241599.9999999995,
+          "p99": 2689920.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 99.00254931564488,
+          "max": 99.38632525050602,
+          "mean": 99.25166429006256,
+          "stddev": 0.1559155631838072,
+          "p50": 99.2778856266332,
+          "p95": 99.3840066684292,
+          "p99": 99.38586153409065
+        },
+        "cores_used_mean": 0.9925166429006257,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 20,
+          "min_bytes": 188416,
+          "max_bytes": 2142208,
+          "mean_bytes": 1655603.2
+        },
+        "ops_per_run": 200000,
+        "throughput_per_s": 23738648.68264624,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 8459897,
+          "user_cpu_ns": 5605000,
+          "sys_cpu_ns": 2802000,
+          "cpu_percent": 99.37473234012188,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 8307984,
+          "user_cpu_ns": 8257000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.38632525050602,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 8469157,
+          "user_cpu_ns": 8408000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.2778856266332,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 8444132,
+          "user_cpu_ns": 8378000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.21682891740679,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 8444227,
+          "user_cpu_ns": 8360000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.00254931564488,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-spawn-ct-small",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "spawn",
+        "0",
+        "50000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 3748185,
+        "user_cpu_ns": 3700000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 98.71444445778424,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 2,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 3512644.0,
+          "max": 3849830.0,
+          "mean": 3655409.2,
+          "stddev": 139281.28256768748,
+          "p50": 3598147.0,
+          "p95": 3829462.6,
+          "p99": 3845756.52
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3646000.0,
+          "mean": 2817600.0,
+          "stddev": 1577178.9055145266,
+          "p50": 3494000.0,
+          "p95": 3622200.0,
+          "p99": 3641240.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3787000.0,
+          "mean": 757400.0,
+          "stddev": 1693597.8861583406,
+          "p50": 0.0,
+          "p95": 3029599.9999999995,
+          "p99": 3635520.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 97.10553793383095,
+          "max": 98.83892981567254,
+          "mean": 97.7964405971149,
+          "stddev": 0.7620979510029902,
+          "p50": 97.39102510815215,
+          "p95": 98.74473982950325,
+          "p99": 98.82009181843868
+        },
+        "cores_used_mean": 0.977964405971149,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 10,
+          "min_bytes": 184320,
+          "max_bytes": 3575808,
+          "mean_bytes": 1830502.4
+        },
+        "ops_per_run": 50000,
+        "throughput_per_s": 13678359.18342603,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 3568432,
+          "user_cpu_ns": 3527000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.83892981567254,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 3849830,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 3787000,
+          "cpu_percent": 98.36797988482608,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 3598147,
+          "user_cpu_ns": 3494000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 97.10553793383095,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 3747993,
+          "user_cpu_ns": 3646000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 97.27873024309277,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 3512644,
+          "user_cpu_ns": 3421000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 97.39102510815215,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-spawn-ct-large",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "spawn",
+        "0",
+        "1000000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 3,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 63721568,
+        "user_cpu_ns": 35781000,
+        "sys_cpu_ns": 27829000,
+        "cpu_percent": 99.82491328524748,
+        "peak_rss_bytes": 34050048,
+        "rss_samples": 31,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 3,
+          "min": 63142293.0,
+          "max": 65988301.0,
+          "mean": 64263354.0,
+          "stddev": 1516063.689217244,
+          "p50": 63659468.0,
+          "p95": 65755417.7,
+          "p99": 65941724.34
+        },
+        "user_cpu_ns": {
+          "n": 3,
+          "min": 43304000.0,
+          "max": 49374000.0,
+          "mean": 45447333.333333336,
+          "stddev": 3405353.6282350076,
+          "p50": 43664000.0,
+          "p95": 48803000.0,
+          "p99": 49259800.0
+        },
+        "sys_cpu_ns": {
+          "n": 3,
+          "min": 16458000.0,
+          "max": 19847000.0,
+          "mean": 18662666.666666668,
+          "stddev": 1911057.3861957502,
+          "p50": 19683000.0,
+          "p95": 19830600.0,
+          "p99": 19843720.0
+        },
+        "cpu_percent": {
+          "n": 3,
+          "min": 99.75405866239288,
+          "max": 99.76677781850141,
+          "mean": 99.76132493279898,
+          "stddev": 0.0065506111234738635,
+          "p50": 99.76313831750268,
+          "p95": 99.76641386840154,
+          "p99": 99.76670502848144
+        },
+        "cores_used_mean": 0.9976132493279899,
+        "peak_rss_bytes": {
+          "n": 3,
+          "min": 34050048.0,
+          "max": 34050048.0,
+          "mean": 34050048.0,
+          "stddev": 0.0,
+          "p50": 34050048.0,
+          "p95": 34050048.0,
+          "p99": 34050048.0
+        },
+        "rss_sampled": {
+          "count": 93,
+          "min_bytes": 196608,
+          "max_bytes": 34164736,
+          "mean_bytes": 22073784.430107526
+        },
+        "ops_per_run": 1000000,
+        "throughput_per_s": 15560968.075211262,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 65988301,
+          "user_cpu_ns": 49374000,
+          "sys_cpu_ns": 16458000,
+          "cpu_percent": 99.76313831750268,
+          "peak_rss_bytes": 34050048,
+          "rss_samples": 32,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 63142293,
+          "user_cpu_ns": 43304000,
+          "sys_cpu_ns": 19683000,
+          "cpu_percent": 99.75405866239288,
+          "peak_rss_bytes": 34050048,
+          "rss_samples": 30,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 63659468,
+          "user_cpu_ns": 43664000,
+          "sys_cpu_ns": 19847000,
+          "cpu_percent": 99.76677781850141,
+          "peak_rss_bytes": 34050048,
+          "rss_samples": 31,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-spawn-mt-small",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "mt",
+        "spawn",
+        "0",
+        "50000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 4689955,
+        "user_cpu_ns": 0,
+        "sys_cpu_ns": 4930000,
+        "cpu_percent": 105.118279386476,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 3,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 4298437.0,
+          "max": 4652959.0,
+          "mean": 4535353.8,
+          "stddev": 137216.97329302962,
+          "p50": 4565094.0,
+          "p95": 4641419.8,
+          "p99": 4650651.16
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 4762000.0,
+          "mean": 2810200.0,
+          "stddev": 2566414.074150935,
+          "p50": 4565000.0,
+          "p95": 4754400.0,
+          "p99": 4760480.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 4778000.0,
+          "mean": 1909600.0,
+          "stddev": 2614829.019266843,
+          "p50": 0.0,
+          "p95": 4776400.0,
+          "p99": 4777680.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 102.68734368817778,
+          "max": 106.20139366937332,
+          "mean": 104.09767800619325,
+          "stddev": 1.3384554909409008,
+          "p50": 103.62845391003736,
+          "p95": 105.85882262782657,
+          "p99": 106.13287946106396
+        },
+        "cores_used_mean": 1.0409767800619325,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 14,
+          "min_bytes": 184320,
+          "max_bytes": 4501504,
+          "mean_bytes": 2799908.5714285714
+        },
+        "ops_per_run": 50000,
+        "throughput_per_s": 11024498.24311391,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 4565094,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 4770000,
+          "cpu_percent": 104.48853846163956,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4565016,
+          "user_cpu_ns": 4724000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 103.48266030173828,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4595263,
+          "user_cpu_ns": 4762000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 103.62845391003736,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4298437,
+          "user_cpu_ns": 4565000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 106.20139366937332,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4652959,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 4778000,
+          "cpu_percent": 102.68734368817778,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-spawn-mt-large",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "mt",
+        "spawn",
+        "0",
+        "1000000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 3,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 66150060,
+        "user_cpu_ns": 62139000,
+        "sys_cpu_ns": 4143000,
+        "cpu_percent": 100.19945560140083,
+        "peak_rss_bytes": 34959360,
+        "rss_samples": 32,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 3,
+          "min": 62603263.0,
+          "max": 62855056.0,
+          "mean": 62689475.333333336,
+          "stddev": 143437.88887296597,
+          "p50": 62610107.0,
+          "p95": 62830561.1,
+          "p99": 62850157.02
+        },
+        "user_cpu_ns": {
+          "n": 3,
+          "min": 35334000.0,
+          "max": 54441000.0,
+          "mean": 41752666.666666664,
+          "stddev": 10988671.545429563,
+          "p50": 35483000.0,
+          "p95": 52545200.0,
+          "p99": 54061840.0
+        },
+        "sys_cpu_ns": {
+          "n": 3,
+          "min": 8375000.0,
+          "max": 27598000.0,
+          "mean": 21151666.666666668,
+          "stddev": 11065069.919947788,
+          "p50": 27482000.0,
+          "p95": 27586400.0,
+          "p99": 27595680.0
+        },
+        "cpu_percent": {
+          "n": 3,
+          "min": 100.32884946195668,
+          "max": 100.35946829798385,
+          "mean": 100.34271183677826,
+          "stddev": 0.015513222808729561,
+          "p50": 100.33981775039426,
+          "p95": 100.3575032432249,
+          "p99": 100.35907528703206
+        },
+        "cores_used_mean": 1.0034271183677825,
+        "peak_rss_bytes": {
+          "n": 3,
+          "min": 34959360.0,
+          "max": 34959360.0,
+          "mean": 34959360.0,
+          "stddev": 0.0,
+          "p50": 34959360.0,
+          "p95": 34959360.0,
+          "p99": 34959360.0
+        },
+        "rss_sampled": {
+          "count": 93,
+          "min_bytes": 196608,
+          "max_bytes": 35123200,
+          "mean_bytes": 22426745.11827957
+        },
+        "ops_per_run": 1000000,
+        "throughput_per_s": 15951640.920310568,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 62855056,
+          "user_cpu_ns": 35483000,
+          "sys_cpu_ns": 27598000,
+          "cpu_percent": 100.35946829798385,
+          "peak_rss_bytes": 34959360,
+          "rss_samples": 31,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 62610107,
+          "user_cpu_ns": 35334000,
+          "sys_cpu_ns": 27482000,
+          "cpu_percent": 100.32884946195668,
+          "peak_rss_bytes": 34959360,
+          "rss_samples": 31,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 62603263,
+          "user_cpu_ns": 54441000,
+          "sys_cpu_ns": 8375000,
+          "cpu_percent": 100.33981775039426,
+          "peak_rss_bytes": 34959360,
+          "rss_samples": 31,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-pingpong-ct-small",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "pingpong",
+        "0",
+        "10000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 1534104,
+        "user_cpu_ns": 0,
+        "sys_cpu_ns": 1458000,
+        "cpu_percent": 95.03918899892054,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 1,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 1280308.0,
+          "max": 1786704.0,
+          "mean": 1400159.6,
+          "stddev": 216991.99362718433,
+          "p50": 1309872.0,
+          "p95": 1695877.4,
+          "p99": 1768538.68
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 1220000.0,
+          "max": 1736000.0,
+          "mean": 1347000.0,
+          "stddev": 218598.94784742218,
+          "p50": 1257000.0,
+          "p95": 1645000.0,
+          "p99": 1717800.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "stddev": 0.0,
+          "p50": 0.0,
+          "p95": 0.0,
+          "p99": 0.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 95.28957094699088,
+          "max": 97.16214885062104,
+          "mean": 96.12935154025597,
+          "stddev": 0.6708501360229616,
+          "p50": 96.1015005308427,
+          "p95": 96.95571154168651,
+          "p99": 97.12086138883413
+        },
+        "cores_used_mean": 0.9612935154025597,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 5,
+          "min_bytes": 180224,
+          "max_bytes": 319488,
+          "mean_bytes": 222822.4
+        },
+        "ops_per_run": 10000,
+        "throughput_per_s": 7142042.949960846,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 1309872,
+          "user_cpu_ns": 1257000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 95.96357506687676,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1280308,
+          "user_cpu_ns": 1220000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 95.28957094699088,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1291343,
+          "user_cpu_ns": 1241000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 96.1015005308427,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1786704,
+          "user_cpu_ns": 1736000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 97.16214885062104,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 1332571,
+          "user_cpu_ns": 1281000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 96.12996230594842,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 1,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-pingpong-ct-large",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "pingpong",
+        "0",
+        "100000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 7512903,
+        "user_cpu_ns": 7442000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 99.05625029366145,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 4,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 7509867.0,
+          "max": 7761309.0,
+          "mean": 7581721.0,
+          "stddev": 102616.15737056226,
+          "p50": 7541397.0,
+          "p95": 7722668.8,
+          "p99": 7753580.96
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 3728000.0,
+          "max": 7641000.0,
+          "mean": 6748000.0,
+          "stddev": 1690185.936517045,
+          "p50": 7446000.0,
+          "p95": 7609400.0,
+          "p99": 7634680.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3728000.0,
+          "mean": 745600.0,
+          "stddev": 1667212.2840238432,
+          "p50": 0.0,
+          "p95": 2982399.9999999995,
+          "p99": 3578880.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 98.4498877702202,
+          "max": 99.09629558020136,
+          "mean": 98.84024299826407,
+          "stddev": 0.26076812750320993,
+          "p50": 98.87543888115762,
+          "p95": 99.08595058178501,
+          "p99": 99.09422658051808
+        },
+        "cores_used_mean": 0.9884024299826407,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 20,
+          "min_bytes": 192512,
+          "max_bytes": 2203648,
+          "mean_bytes": 1705164.8
+        },
+        "ops_per_run": 100000,
+        "throughput_per_s": 13189617.502411392,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 7761309,
+          "user_cpu_ns": 7641000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.4498877702202,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 7568108,
+          "user_cpu_ns": 7483000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.87543888115762,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 7527924,
+          "user_cpu_ns": 3728000,
+          "sys_cpu_ns": 3728000,
+          "cpu_percent": 99.04457058811965,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 7509867,
+          "user_cpu_ns": 7442000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.09629558020136,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 7541397,
+          "user_cpu_ns": 7446000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.73502217162152,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 4,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-fanin-ct-small",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "fanin",
+        "0",
+        "20000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 4584300,
+        "user_cpu_ns": 0,
+        "sys_cpu_ns": 4508000,
+        "cpu_percent": 98.33562375935257,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 3,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 4173366.0,
+          "max": 4534779.0,
+          "mean": 4305277.0,
+          "stddev": 141841.2044911492,
+          "p50": 4253823.0,
+          "p95": 4495834.0,
+          "p99": 4526990.0
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 4445000.0,
+          "mean": 3400800.0,
+          "stddev": 1905394.1062152996,
+          "p50": 4176000.0,
+          "p95": 4411600.0,
+          "p99": 4438320.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 4155000.0,
+          "mean": 831000.0,
+          "stddev": 1858172.4893023253,
+          "p50": 0.0,
+          "p95": 3323999.999999999,
+          "p99": 3988800.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 98.02021223084961,
+          "max": 98.57020212190908,
+          "mean": 98.29616102573867,
+          "stddev": 0.20926956169898345,
+          "p50": 98.35802462998564,
+          "p95": 98.528531674184,
+          "p99": 98.56186803236406
+        },
+        "cores_used_mean": 0.9829616102573867,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 11,
+          "min_bytes": 184320,
+          "max_bytes": 3715072,
+          "mean_bytes": 2089704.7272727273
+        },
+        "ops_per_run": 20000,
+        "throughput_per_s": 4645461.836718055,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 4253823,
+          "user_cpu_ns": 4176000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.17051626266537,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4340054,
+          "user_cpu_ns": 4278000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.57020212190908,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4534779,
+          "user_cpu_ns": 4445000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.02021223084961,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 3,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4173366,
+          "user_cpu_ns": 4105000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 98.36184988328365,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 4224363,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 4155000,
+          "cpu_percent": 98.35802462998564,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 2,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "rt-fanin-ct-large",
+      "runtime": "bench-rt",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-rt",
+        "ct",
+        "fanin",
+        "0",
+        "200000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 21863138,
+        "user_cpu_ns": 8675000,
+        "sys_cpu_ns": 13013000,
+        "cpu_percent": 99.19893475492859,
+        "peak_rss_bytes": 16990208,
+        "rss_samples": 11,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 21277738.0,
+          "max": 22722760.0,
+          "mean": 21923729.2,
+          "stddev": 628504.2576933748,
+          "p50": 21837170.0,
+          "p95": 22657756.6,
+          "p99": 22709759.32
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 7055000.0,
+          "max": 21719000.0,
+          "mean": 15016000.0,
+          "stddev": 5555935.65477499,
+          "p50": 14183000.0,
+          "p95": 21083200.0,
+          "p99": 21591840.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 14111000.0,
+          "mean": 6793000.0,
+          "stddev": 5348379.333966506,
+          "p50": 7091000.0,
+          "p95": 13099800.0,
+          "p99": 13908760.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 99.33143710060429,
+          "max": 99.62698193353272,
+          "mean": 99.47625859031085,
+          "stddev": 0.10507360757576464,
+          "p50": 99.4748595926879,
+          "p95": 99.59941672157592,
+          "p99": 99.62146889114136
+        },
+        "cores_used_mean": 0.9947625859031085,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 16982016.0,
+          "max": 16994304.0,
+          "mean": 16989388.8,
+          "stddev": 4486.9431910823205,
+          "p50": 16990208.0,
+          "p95": 16993484.8,
+          "p99": 16994140.16
+        },
+        "rss_sampled": {
+          "count": 55,
+          "min_bytes": 172032,
+          "max_bytes": 16957440,
+          "mean_bytes": 11479747.49090909
+        },
+        "ops_per_run": 200000,
+        "throughput_per_s": 9122535.59490235,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 21277738,
+          "user_cpu_ns": 7055000,
+          "sys_cpu_ns": 14111000,
+          "cpu_percent": 99.4748595926879,
+          "peak_rss_bytes": 16990208,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 22722760,
+          "user_cpu_ns": 13583000,
+          "sys_cpu_ns": 9055000,
+          "cpu_percent": 99.62698193353272,
+          "peak_rss_bytes": 16990208,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 22397743,
+          "user_cpu_ns": 18540000,
+          "sys_cpu_ns": 3708000,
+          "cpu_percent": 99.33143710060429,
+          "peak_rss_bytes": 16990208,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 21837170,
+          "user_cpu_ns": 21719000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 99.4588584509806,
+          "peak_rss_bytes": 16982016,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 21383235,
+          "user_cpu_ns": 14183000,
+          "sys_cpu_ns": 7091000,
+          "cpu_percent": 99.48915587374876,
+          "peak_rss_bytes": 16994304,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "mem-idle-ct",
+      "runtime": "bench-mem",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-mem",
+        "idle",
+        "0"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 20734012,
+        "user_cpu_ns": 584000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 2.8166280602133345,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 10,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 20528879.0,
+          "max": 20638313.0,
+          "mean": 20591787.2,
+          "stddev": 45642.09323858843,
+          "p50": 20591455.0,
+          "p95": 20637115.0,
+          "p99": 20638073.4
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 497000.0,
+          "mean": 367400.0,
+          "stddev": 209165.7237694551,
+          "p50": 441000.0,
+          "p95": 496800.0,
+          "p99": 496960.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 445000.0,
+          "mean": 89000.0,
+          "stddev": 199010.04999748128,
+          "p50": 0.0,
+          "p95": 355999.99999999994,
+          "p99": 427200.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 1.9630881939535032,
+          "max": 2.4081425647532333,
+          "mean": 2.2160854395022254,
+          "stddev": 0.19000545439961414,
+          "p50": 2.1610906077302454,
+          "p95": 2.4073130389064623,
+          "p99": 2.407976659583879
+        },
+        "cores_used_mean": 0.022160854395022255,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 50,
+          "min_bytes": 327680,
+          "max_bytes": 778240,
+          "mean_bytes": 736460.8
+        },
+        "ops_per_run": 1,
+        "throughput_per_s": 48.56305041846975,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 20638313,
+          "user_cpu_ns": 497000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 2.4081425647532333,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20632323,
+          "user_cpu_ns": 496000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 2.403994935519379,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20591455,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 445000,
+          "cpu_percent": 2.1610906077302454,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20567966,
+          "user_cpu_ns": 441000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 2.1441108955547667,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20528879,
+          "user_cpu_ns": 403000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 1.9630881939535032,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "mem-idle-mt4",
+      "runtime": "bench-mem",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-mem",
+        "idle",
+        "4"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 20818141,
+        "user_cpu_ns": 686000,
+        "sys_cpu_ns": 0,
+        "cpu_percent": 3.29520296745036,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 10,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 20854837.0,
+          "max": 20894438.0,
+          "mean": 20875947.8,
+          "stddev": 17225.112966247856,
+          "p50": 20876621.0,
+          "p95": 20893752.2,
+          "p99": 20894300.84
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 774000.0,
+          "mean": 601800.0,
+          "stddev": 336876.38682460366,
+          "p50": 753000.0,
+          "p95": 770600.0,
+          "p99": 773320.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 770000.0,
+          "mean": 154000.0,
+          "stddev": 344354.46853496763,
+          "p50": 0.0,
+          "p95": 615999.9999999999,
+          "p99": 739200.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 3.4764117312448906,
+          "max": 3.704335096258631,
+          "mean": 3.6203795628551263,
+          "stddev": 0.08973561834623864,
+          "p50": 3.626065731614326,
+          "p95": 3.700627301819838,
+          "p99": 3.7035935373708724
+        },
+        "cores_used_mean": 0.036203795628551264,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 50,
+          "min_bytes": 278528,
+          "max_bytes": 1060864,
+          "mean_bytes": 986316.8
+        },
+        "ops_per_run": 1,
+        "throughput_per_s": 47.902016693105544,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 20891009,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 770000,
+          "cpu_percent": 3.6857961240646637,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20876621,
+          "user_cpu_ns": 757000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 3.626065731614326,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20894438,
+          "user_cpu_ns": 774000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 3.704335096258631,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20854837,
+          "user_cpu_ns": 725000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 3.4764117312448906,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 20862834,
+          "user_cpu_ns": 753000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 3.60928913109312,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 10,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "mem-parked-never-small",
+      "runtime": "bench-mem",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-mem",
+        "never",
+        "1000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 22642109,
+        "user_cpu_ns": 0,
+        "sys_cpu_ns": 2121000,
+        "cpu_percent": 9.367501940742358,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 11,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 22371181.0,
+          "max": 22939640.0,
+          "mean": 22584360.6,
+          "stddev": 220606.96953473616,
+          "p50": 22489143.0,
+          "p95": 22879918.0,
+          "p99": 22927695.6
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 2795000.0,
+          "mean": 1227400.0,
+          "stddev": 1212100.7796383929,
+          "p50": 1591000.0,
+          "p95": 2586200.0,
+          "p99": 2753240.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 1813000.0,
+          "mean": 685200.0,
+          "stddev": 940909.5068071105,
+          "p50": 0.0,
+          "p95": 1773000.0,
+          "p99": 1805000.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 7.111828383132746,
+          "max": 12.184149358926295,
+          "mean": 8.453280266334264,
+          "stddev": 2.122730780336152,
+          "p50": 7.733747095428079,
+          "p95": 11.359653047383858,
+          "p99": 12.019250096617807
+        },
+        "cores_used_mean": 0.08453280266334265,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 55,
+          "min_bytes": 253952,
+          "max_bytes": 1073152,
+          "mean_bytes": 980582.4
+        },
+        "ops_per_run": 1000,
+        "throughput_per_s": 44278.42867510714,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 22641030,
+          "user_cpu_ns": 1751000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 7.733747095428079,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 22489143,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 1813000,
+          "cpu_percent": 8.061667801214123,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 22371181,
+          "user_cpu_ns": 1591000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 7.111828383132746,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 22939640,
+          "user_cpu_ns": 2795000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 12.184149358926295,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 22480809,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 1613000,
+          "cpu_percent": 7.17500869297008,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 11,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "mem-parked-never-large",
+      "runtime": "bench-mem",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-mem",
+        "never",
+        "10000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 29978383,
+        "user_cpu_ns": 13439000,
+        "sys_cpu_ns": 3359000,
+        "cpu_percent": 56.03370935650533,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 15,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 26209784.0,
+          "max": 33661053.0,
+          "mean": 29824747.6,
+          "stddev": 3387071.1196921743,
+          "p50": 29006435.0,
+          "p95": 33540957.8,
+          "p99": 33637033.96
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 9307000.0,
+          "max": 24099000.0,
+          "mean": 15843400.0,
+          "stddev": 6069043.647890498,
+          "p50": 14949000.0,
+          "p95": 23205800.0,
+          "p99": 23920360.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 3272000.0,
+          "mean": 654400.0,
+          "stddev": 1463282.8844758624,
+          "p50": 0.0,
+          "p95": 2617599.9999999995,
+          "p99": 3141120.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 35.509640216798424,
+          "max": 71.59312574089705,
+          "mean": 53.845206971262826,
+          "stddev": 16.217821832248653,
+          "p50": 51.536840014982886,
+          "p95": 71.13088307509234,
+          "p99": 71.5006772077361
+        },
+        "cores_used_mean": 0.5384520697126283,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 73,
+          "min_bytes": 294912,
+          "max_bytes": 1294336,
+          "mean_bytes": 1038644.6027397261
+        },
+        "ops_per_run": 10000,
+        "throughput_per_s": 335292.0243992274,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 29006435,
+          "user_cpu_ns": 14949000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 51.536840014982886,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 14,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 33060577,
+          "user_cpu_ns": 19633000,
+          "sys_cpu_ns": 3272000,
+          "cpu_percent": 69.28191241187352,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 16,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 33661053,
+          "user_cpu_ns": 24099000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 71.59312574089705,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 17,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 26209784,
+          "user_cpu_ns": 9307000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 35.509640216798424,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 13,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 27185889,
+          "user_cpu_ns": 11229000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 41.30451647176224,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 13,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    },
+    {
+      "benchmark": "mem-parked-sem-large",
+      "runtime": "bench-mem",
+      "kind": "invoke",
+      "status": "ok",
+      "note": null,
+      "command": [
+        "/workspace/bench/zbmk/../../zig-out/bin/bench-mem",
+        "sem",
+        "10000"
+      ],
+      "module": null,
+      "module_sha256": null,
+      "settings": {
+        "warmups": 1,
+        "runs": 5,
+        "timeout_ms": 120000,
+        "sample_interval_ms": 2
+      },
+      "cold_start": {
+        "wall_ns": 24719419,
+        "user_cpu_ns": 0,
+        "sys_cpu_ns": 6325000,
+        "cpu_percent": 25.587170960611978,
+        "peak_rss_bytes": 4608000,
+        "rss_samples": 12,
+        "exit_code": 0,
+        "signal": null,
+        "ttfb_ns": null
+      },
+      "metrics": {
+        "wall_ns": {
+          "n": 5,
+          "min": 24618505.0,
+          "max": 31912489.0,
+          "mean": 27591917.0,
+          "stddev": 3632569.245925052,
+          "p50": 25473774.0,
+          "p95": 31765628.8,
+          "p99": 31883116.96
+        },
+        "user_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 16468000.0,
+          "mean": 8575200.0,
+          "stddev": 7240758.7447725395,
+          "p50": 7856000.0,
+          "p95": 16232800.0,
+          "p99": 16420960.0
+        },
+        "sys_cpu_ns": {
+          "n": 5,
+          "min": 0.0,
+          "max": 6209000.0,
+          "mean": 3481800.0,
+          "stddev": 2243303.523823738,
+          "p50": 3823000.0,
+          "p95": 5790600.0,
+          "p99": 6125320.0
+        },
+        "cpu_percent": {
+          "n": 5,
+          "min": 25.22086536123944,
+          "max": 64.5045267387323,
+          "mean": 41.637792211736254,
+          "stddev": 19.56234292759409,
+          "p50": 30.83956071840788,
+          "p95": 63.86539875918953,
+          "p99": 64.37670114282375
+        },
+        "cores_used_mean": 0.4163779221173625,
+        "peak_rss_bytes": {
+          "n": 5,
+          "min": 4608000.0,
+          "max": 4608000.0,
+          "mean": 4608000.0,
+          "stddev": 0.0,
+          "p50": 4608000.0,
+          "p95": 4608000.0,
+          "p99": 4608000.0
+        },
+        "rss_sampled": {
+          "count": 68,
+          "min_bytes": 323584,
+          "max_bytes": 1421312,
+          "mean_bytes": 1045684.7058823529
+        },
+        "ops_per_run": 10000,
+        "throughput_per_s": 362424.98120011017,
+        "ttfb_ns": null
+      },
+      "runs": [
+        {
+          "wall_ns": 25473774,
+          "user_cpu_ns": 7856000,
+          "sys_cpu_ns": 0,
+          "cpu_percent": 30.83956071840788,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 13,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 31178188,
+          "user_cpu_ns": 15292000,
+          "sys_cpu_ns": 3823000,
+          "cpu_percent": 61.30888684101847,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 15,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 24776629,
+          "user_cpu_ns": 3260000,
+          "sys_cpu_ns": 3260000,
+          "cpu_percent": 26.31512139928317,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 12,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 31912489,
+          "user_cpu_ns": 16468000,
+          "sys_cpu_ns": 4117000,
+          "cpu_percent": 64.5045267387323,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 16,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        },
+        {
+          "wall_ns": 24618505,
+          "user_cpu_ns": 0,
+          "sys_cpu_ns": 6209000,
+          "cpu_percent": 25.22086536123944,
+          "peak_rss_bytes": 4608000,
+          "rss_samples": 12,
+          "exit_code": 0,
+          "signal": null,
+          "ttfb_ns": null
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "ok": 26,
+    "failed": 0,
+    "pending": 0,
+    "unavailable": 0
+  }
+}
