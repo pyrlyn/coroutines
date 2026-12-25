@@ -16,14 +16,29 @@ benchmark runner, not a package dependency:
 zig build
 zbmk validate bench/zbmk/suite.toml
 bench/zbmk/run.sh baseline            # writes bench/results/zbmk-baseline/
+bench/zbmk/run.sh optimized           # writes bench/results/zbmk-optimized/
 ```
 
 The suite is [`bench/zbmk/suite.toml`](../bench/zbmk/suite.toml). Recorded reports live
 under [`bench/results/zbmk-baseline/`](../bench/results/zbmk-baseline) (current `main`
-before the memory/speed work) and, after that work,
+before the memory/speed work) and
 [`bench/results/zbmk-optimized/`](../bench/results/zbmk-optimized). Each directory has
 `report.json` / `report.html` (zbmk) and `summary.md` (wall, RSS, plus the binary's own
-ns/op and allocator counts).
+ns/op and allocator counts). The before/after table with ratios is
+[`bench/results/zbmk-compare.md`](../bench/results/zbmk-compare.md).
+
+Headline on this Linux x86_64 host (4 logical CPUs). Speed = baseline/optimized ns/op
+or wall; memory = baseline/optimized alloc bytes or peak RSS. Full rows in the compare
+file.
+
+* Tiny parked task: **2.00×** less memory (64 B → 32 B).
+* Evented fiber stacks: **60–111×** less alloc bytes (60 MiB → 512 KiB per fiber).
+* `rt` spawn+join (`joinone` large): **2.18×** faster (89.5 → 41.1 ns/op).
+* `rt` spawn 1M current-thread: **1.72×** faster ns/op, **1.94×** wall, **1.76×** peak RSS
+  (70.7 → 40.1 MiB). Frames halved; peak RSS still includes 1M handles and the process.
+* `rt` yield switch: **1.52×** faster ns/op (40.1 → 26.5). Not 2×: remaining cost is
+  state atomics and a queue push.
+* `sm-parallel` / `sm-switch`: unchanged (work-bound / already ~2 ns/step).
 
 `zig build bench` (ReleaseFast; `-Dbench-optimize=Debug` for a Debug binary) or `bench/run.sh` (suites: `switch`, `spawn`, `procs`, `sweep`, `evented`; select with `SUITES=...`) to write one file per suite into
 [`bench/results/`](../bench/results) with machine, OS, CPU, Zig version and date.

@@ -24,9 +24,11 @@ Measured:
 * Linux ReleaseFast: a channel handoff costs 592 ns on io_uring fibers vs 9,965 ns on
   `Threaded` (16.8× less). Voluntary context switches drop from 400,019 to 10,015 for 400,000
   handoffs. `spawnEach` and `Dispatcher` are 19% and 8% faster per item.
-* Every evented fiber reserves a 60 MiB stack (upstream `min_stack_size`), so alloc bytes
-  are large: 4.0 GB of address space for 65 fibers in `ev-group`. Peak RSS was 9.0 MB on
-  Linux ReleaseFast, 99 MB on macOS Debug, and 964 MB in macOS Debug `ev-dispatch`.
+* Every evented fiber reserved a 60 MiB stack (upstream `min_stack_size`) at the time of
+  this table, so alloc bytes are large: 4.0 GB of address space for 65 fibers in `ev-group`.
+  Peak RSS was 9.0 MB on Linux ReleaseFast, 99 MB on macOS Debug, and 964 MB in macOS Debug
+  `ev-dispatch`. The vendored backends later use a 512 KiB stack; see
+  `bench/results/zbmk-compare.md`.
 * macOS Debug: `ev-switch` beats `io-switch` (1,011 vs 2,338 ns). `ev-group` is 45× slower per task than
   `io-group` (246k minor page faults), and `ev-dispatch` is 6.9× slower.
 

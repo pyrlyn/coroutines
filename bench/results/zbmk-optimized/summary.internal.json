@@ -1,0 +1,431 @@
+[
+  {
+    "name": "sm-switch",
+    "status": "ok",
+    "ops": 10000000,
+    "wall_mean_ns": 22189624.4,
+    "wall_p50_ns": 22300150.0,
+    "throughput_per_s": 450661075.63316846,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 99.48525335359457,
+    "internal": {
+      "internal_ns": 21648960.0,
+      "ops": 10000000.0,
+      "allocs": 0.0,
+      "alloc_bytes": 0.0,
+      "ns_per_op": 2.164896
+    }
+  },
+  {
+    "name": "sm-parallel-small",
+    "status": "ok",
+    "ops": 10000,
+    "wall_mean_ns": 6232666.2,
+    "wall_p50_ns": 6189824.0,
+    "throughput_per_s": 1604449.7938939838,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 337.0621627493248,
+    "internal": {
+      "internal_ns": 5269651.0,
+      "ops": 10000.0,
+      "allocs": 1.0,
+      "alloc_bytes": 240000.0,
+      "ns_per_op": 526.9651
+    }
+  },
+  {
+    "name": "sm-parallel-large",
+    "status": "ok",
+    "ops": 100000,
+    "wall_mean_ns": 50669783.0,
+    "wall_p50_ns": 50789550.0,
+    "throughput_per_s": 1973562.823428709,
+    "rss_p50": 5644288.0,
+    "rss_max": 5705728.0,
+    "cpu_pct": 383.42179343772244,
+    "internal": {
+      "internal_ns": 48641658.0,
+      "ops": 100000.0,
+      "allocs": 1.0,
+      "alloc_bytes": 2400000.0,
+      "ns_per_op": 486.41658
+    }
+  },
+  {
+    "name": "sm-1thread-small",
+    "status": "ok",
+    "ops": 10000,
+    "wall_mean_ns": 19255553.8,
+    "wall_p50_ns": 19217215.0,
+    "throughput_per_s": 519330.68785588496,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 99.58565051565522,
+    "internal": {
+      "internal_ns": 18448578.0,
+      "ops": 10000.0,
+      "allocs": 1.0,
+      "alloc_bytes": 240000.0,
+      "ns_per_op": 1844.8578
+    }
+  },
+  {
+    "name": "sm-1thread-large",
+    "status": "ok",
+    "ops": 100000,
+    "wall_mean_ns": 186298960.2,
+    "wall_p50_ns": 186111099.0,
+    "throughput_per_s": 536771.6486052616,
+    "rss_p50": 4534272.0,
+    "rss_max": 4534272.0,
+    "cpu_pct": 99.8602776370614,
+    "internal": {
+      "internal_ns": 184634419.0,
+      "ops": 100000.0,
+      "allocs": 1.0,
+      "alloc_bytes": 2400000.0,
+      "ns_per_op": 1846.34419
+    }
+  },
+  {
+    "name": "io-group-small",
+    "status": "ok",
+    "ops": 10000,
+    "wall_mean_ns": 7752493.6,
+    "wall_p50_ns": 8007591.0,
+    "throughput_per_s": 1289907.5466505385,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 296.03582482020573,
+    "internal": {
+      "internal_ns": 6754902.0,
+      "ops": 10000.0,
+      "allocs": 16.0,
+      "alloc_bytes": 1152.0,
+      "ns_per_op": 675.4902
+    }
+  },
+  {
+    "name": "io-group-large",
+    "status": "ok",
+    "ops": 100000,
+    "wall_mean_ns": 69230839.4,
+    "wall_p50_ns": 65162341.0,
+    "throughput_per_s": 1444442.9804212367,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 296.6449404282692,
+    "internal": {
+      "internal_ns": 61412765.0,
+      "ops": 100000.0,
+      "allocs": 16.0,
+      "alloc_bytes": 1152.0,
+      "ns_per_op": 614.12765
+    }
+  },
+  {
+    "name": "ev-switch",
+    "status": "ok",
+    "ops": 400000,
+    "wall_mean_ns": 1352042320.8,
+    "wall_p50_ns": 1349306391.0,
+    "throughput_per_s": 295848.7274002792,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 26.050361579263004,
+    "internal": {
+      "internal_ns": 332395413.0,
+      "ops": 400000.0,
+      "allocs": 1.0,
+      "alloc_bytes": 1056768.0,
+      "ns_per_op": 830.9885325
+    }
+  },
+  {
+    "name": "ev-group-small",
+    "status": "ok",
+    "ops": 1000,
+    "wall_mean_ns": 1044211139.6,
+    "wall_p50_ns": 1043268384.0,
+    "throughput_per_s": 957.6607278706721,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 4.452720084525625,
+    "internal": {
+      "internal_ns": 1074650.0,
+      "ops": 1000.0,
+      "allocs": 15.0,
+      "alloc_bytes": 7925760.0,
+      "ns_per_op": 1074.65
+    }
+  },
+  {
+    "name": "rt-switch-ct-small",
+    "status": "ok",
+    "ops": 2000000,
+    "wall_mean_ns": 54180553.6,
+    "wall_p50_ns": 54034328.0,
+    "throughput_per_s": 36913613.22672052,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 99.70289201554132,
+    "internal": {
+      "ns_per_op": 27.164,
+      "allocs_per_op": 0.0,
+      "bytes_per_op": 0.03
+    }
+  },
+  {
+    "name": "rt-switch-ct-large",
+    "status": "ok",
+    "ops": 20000000,
+    "wall_mean_ns": 545119532.6,
+    "wall_p50_ns": 533532789.0,
+    "throughput_per_s": 36689200.815476336,
+    "rss_p50": 4456448.0,
+    "rss_max": 4456448.0,
+    "cpu_pct": 99.96367981671676,
+    "internal": {
+      "ns_per_op": 26.454,
+      "allocs_per_op": 0.0,
+      "bytes_per_op": 0.0
+    }
+  },
+  {
+    "name": "rt-joinone-ct-small",
+    "status": "ok",
+    "ops": 20000,
+    "wall_mean_ns": 1361119.0,
+    "wall_p50_ns": 1321535.0,
+    "throughput_per_s": 14693792.386999227,
+    "rss_p50": 4456448.0,
+    "rss_max": 4587520.0,
+    "cpu_pct": 96.89757308373396,
+    "internal": {
+      "ns_per_op": 39.917,
+      "allocs_per_op": 0.0001,
+      "bytes_per_op": 3.28
+    }
+  },
+  {
+    "name": "rt-joinone-ct-large",
+    "status": "ok",
+    "ops": 200000,
+    "wall_mean_ns": 8580910.2,
+    "wall_p50_ns": 8504306.0,
+    "throughput_per_s": 23307550.753765028,
+    "rss_p50": 4587520.0,
+    "rss_max": 4587520.0,
+    "cpu_pct": 99.29105129845769,
+    "internal": {
+      "ns_per_op": 41.149,
+      "allocs_per_op": 0.0,
+      "bytes_per_op": 0.33
+    }
+  },
+  {
+    "name": "rt-spawn-ct-small",
+    "status": "ok",
+    "ops": 50000,
+    "wall_mean_ns": 3608819.6,
+    "wall_p50_ns": 3581006.0,
+    "throughput_per_s": 13854945.811090142,
+    "rss_p50": 4587520.0,
+    "rss_max": 4587520.0,
+    "cpu_pct": 98.42688571696958,
+    "internal": {
+      "ns_per_op": 64.962,
+      "allocs_per_op": 0.0001,
+      "bytes_per_op": 52.63
+    }
+  },
+  {
+    "name": "rt-spawn-ct-large",
+    "status": "ok",
+    "ops": 1000000,
+    "wall_mean_ns": 67390969.0,
+    "wall_p50_ns": 67382758.0,
+    "throughput_per_s": 14838783.517120818,
+    "rss_p50": 42049536.0,
+    "rss_max": 42049536.0,
+    "cpu_pct": 99.8091315724278,
+    "internal": {
+      "ns_per_op": 70.018,
+      "allocs_per_op": 0.0,
+      "bytes_per_op": 44.44
+    }
+  },
+  {
+    "name": "rt-spawn-mt-small",
+    "status": "ok",
+    "ops": 50000,
+    "wall_mean_ns": 4242588.8,
+    "wall_p50_ns": 4224506.0,
+    "throughput_per_s": 11785257.152425425,
+    "rss_p50": 4947968.0,
+    "rss_max": 4947968.0,
+    "cpu_pct": 103.57446770375338,
+    "internal": {
+      "ns_per_op": 62.437,
+      "allocs_per_op": 0.0001,
+      "bytes_per_op": 52.63
+    }
+  },
+  {
+    "name": "rt-spawn-mt-large",
+    "status": "ok",
+    "ops": 1000000,
+    "wall_mean_ns": 68536916.33333333,
+    "wall_p50_ns": 68438199.0,
+    "throughput_per_s": 14590676.871664915,
+    "rss_p50": 42958848.0,
+    "rss_max": 42958848.0,
+    "cpu_pct": 100.1981182342962,
+    "internal": {
+      "ns_per_op": 65.12,
+      "allocs_per_op": 0.0,
+      "bytes_per_op": 44.44
+    }
+  },
+  {
+    "name": "rt-pingpong-ct-small",
+    "status": "ok",
+    "ops": 10000,
+    "wall_mean_ns": 1802804.6,
+    "wall_p50_ns": 1712367.0,
+    "throughput_per_s": 5546912.849013143,
+    "rss_p50": 4587520.0,
+    "rss_max": 4587520.0,
+    "cpu_pct": 95.70732176975235,
+    "internal": {
+      "ns_per_op": 102.352,
+      "allocs_per_op": 0.0001,
+      "bytes_per_op": 6.55
+    }
+  },
+  {
+    "name": "rt-pingpong-ct-large",
+    "status": "ok",
+    "ops": 100000,
+    "wall_mean_ns": 12289442.4,
+    "wall_p50_ns": 11455930.0,
+    "throughput_per_s": 8137065.68167812,
+    "rss_p50": 4587520.0,
+    "rss_max": 4587520.0,
+    "cpu_pct": 99.2283825082712,
+    "internal": {
+      "ns_per_op": 102.028,
+      "allocs_per_op": 0.0,
+      "bytes_per_op": 0.66
+    }
+  },
+  {
+    "name": "rt-fanin-ct-small",
+    "status": "ok",
+    "ops": 20000,
+    "wall_mean_ns": 6792903.6,
+    "wall_p50_ns": 6094859.0,
+    "throughput_per_s": 2944249.0542630404,
+    "rss_p50": 4587520.0,
+    "rss_max": 4587520.0,
+    "cpu_pct": 98.9435520196065,
+    "internal": {
+      "ns_per_op": 134.808,
+      "allocs_per_op": 0.0003,
+      "bytes_per_op": 101.58
+    }
+  },
+  {
+    "name": "rt-fanin-ct-large",
+    "status": "ok",
+    "ops": 200000,
+    "wall_mean_ns": 36396619.8,
+    "wall_p50_ns": 37097554.0,
+    "throughput_per_s": 5495015.776162819,
+    "rss_p50": 18194432.0,
+    "rss_max": 18194432.0,
+    "cpu_pct": 99.22011460031187,
+    "internal": {
+      "ns_per_op": 164.237,
+      "allocs_per_op": 0.0001,
+      "bytes_per_op": 83.56
+    }
+  },
+  {
+    "name": "mem-idle-ct",
+    "status": "ok",
+    "ops": 1,
+    "wall_mean_ns": 20679579.6,
+    "wall_p50_ns": 20665031.0,
+    "throughput_per_s": 48.35688245809407,
+    "rss_p50": 4718592.0,
+    "rss_max": 4718592.0,
+    "cpu_pct": 2.6516819057608116,
+    "internal": {
+      "rss_bytes": 94208.0,
+      "internal_ns": 10216.0
+    }
+  },
+  {
+    "name": "mem-idle-mt4",
+    "status": "ok",
+    "ops": 1,
+    "wall_mean_ns": 20819494.6,
+    "wall_p50_ns": 20827838.0,
+    "throughput_per_s": 48.031905635211714,
+    "rss_p50": 4718592.0,
+    "rss_max": 4718592.0,
+    "cpu_pct": 3.4415749955389323,
+    "internal": {
+      "rss_bytes": 376832.0,
+      "internal_ns": 118901.0
+    }
+  },
+  {
+    "name": "mem-parked-never-small",
+    "status": "ok",
+    "ops": 1000,
+    "wall_mean_ns": 22205162.8,
+    "wall_p50_ns": 22182762.0,
+    "throughput_per_s": 45034.57186992567,
+    "rss_p50": 4718592.0,
+    "rss_max": 4718592.0,
+    "cpu_pct": 5.634988845549404,
+    "internal": {
+      "rss_bytes": 32.0,
+      "internal_ns": 1334.0
+    }
+  },
+  {
+    "name": "mem-parked-never-large",
+    "status": "ok",
+    "ops": 10000,
+    "wall_mean_ns": 25157155.4,
+    "wall_p50_ns": 25154829.0,
+    "throughput_per_s": 397501.2214616284,
+    "rss_p50": 4718592.0,
+    "rss_max": 4718592.0,
+    "cpu_pct": 28.859697851548713,
+    "internal": {
+      "rss_bytes": 32.0,
+      "internal_ns": 476.0
+    }
+  },
+  {
+    "name": "mem-parked-sem-large",
+    "status": "ok",
+    "ops": 10000,
+    "wall_mean_ns": 25438332.6,
+    "wall_p50_ns": 25347024.0,
+    "throughput_per_s": 393107.52623778494,
+    "rss_p50": 4718592.0,
+    "rss_max": 4718592.0,
+    "cpu_pct": 30.357084789508406,
+    "internal": {
+      "rss_bytes": 64.0,
+      "internal_ns": 477.0
+    }
+  }
+]
