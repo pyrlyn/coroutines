@@ -91,7 +91,7 @@ pub const Timer = struct {
     /// Disarms the timer. Returns true if it had already fired.
     pub fn cancel(t: *Timer) bool {
         if (@atomicLoad(sync.WaitState, &t.state, .acquire) == .idle) return false;
-        const d = t.task.?.rt.driver();
+        const d = t.task.?.runtime().driver();
         d.lock.lock();
         defer d.lock.unlock();
         const fired = t.state == .done;
@@ -517,7 +517,7 @@ pub fn Blocking(comptime Ctx: type, comptime Out: type, comptime func: fn (Ctx) 
         /// into the task. Does nothing when no op is in flight.
         pub fn cancel(self: *Self) void {
             if (@atomicLoad(sync.WaitState, &self.op.state, .acquire) == .waiting)
-                self.op.task.?.rt.driver().withdraw(&self.op);
+                self.op.task.?.runtime().driver().withdraw(&self.op);
             self.op.state = .idle;
         }
     };

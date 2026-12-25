@@ -63,7 +63,7 @@ const v = try r.blockOn(Parent, .{}); // 42
 
 | item | what it does |
 |---|---|
-| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the workers; `gpa` must be thread-safe; the runtime must not move |
+| `Runtime.init(*Runtime, gpa, io, Options)` / `deinit` | start / stop the runtime; workers start lazily as needed; `gpa` must be thread-safe; the runtime must not move |
 | `Options` | `workers` (0 = CPUs), `current_thread` (no threads; `blockOn` drives the scheduler), `stack_size`, `spin_rounds`, `monitor_interval_ns` (stuck-worker check once the driver is running, default 1 ms, 0 = off) |
 | `Runtime.blockOn(T, task) !T.Output` | run a root task to completion from a plain thread, one at a time (never from a task of the same runtime) |
 | `Runtime.spawn(T, task) !JoinHandle(T)` / `spawnDetached` | spawn from anywhere (a task of this runtime: its worker's queue; elsewhere: the injector) |
@@ -191,8 +191,11 @@ both.
 
 The design is the one tokio and Go use, written for stackless Zig tasks:
 
-* **Persistent workers.** `init` starts the threads once. An idle worker spins
-  for `spin_rounds`, then parks on a futex. At most half of the workers search
+* **Persistent workers, started on demand.** `init` starts one thread. The
+  others start when a parked worker would be woken and all that have a thread
+  are awake, and then live until `deinit`. If a thread cannot be started, the
+  runtime goes on with those it has. An idle worker spins for `spin_rounds`,
+  then parks on a futex. At most half of the workers search
   for work at a time; a searcher that finds work wakes the next one.
 * **Per-worker run queue** (256 slots, FIFO for the owner, so `yieldNow`
   really yields). Thieves take **half** of a random victim's queue with one
@@ -208,8 +211,14 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
   spawn + join it is run by the same worker as soon as the parent waits. Two or
   more queued tasks, or a displaced LIFO task, wake one.
 * **Task frames** (header + task, then the result in the same bytes) come from
-  per-worker free lists in size classes (64 B … 4 KiB) backed by 64 KiB slabs.
-  A spawn allocates nothing in steady state; larger tasks use `gpa` directly.
+  per-worker free lists in 16 size classes (64 B … 16 KiB) backed by 64 KiB
+  slabs. A slab is carved frame by frame, so memory nobody needed is never
+  touched. A spawn allocates nothing in steady state; larger tasks use `gpa`
+  directly.
+* **24-byte header.** State bits and reference count share one word, so ending
+  a task or waking it and dropping the reference is one atomic operation. The
+  `poll` table is a 32-bit distance from a fixed symbol, and the runtime is
+  recorded once per 64 KiB-aligned slab instead of in every task.
 * **Channels and semaphores** hand values and permits straight to the oldest
   waiter. The waker unlinks the waiter under the lock, releases the lock, and
   then wakes the task and publishes the result in the waiter; the woken task
@@ -235,6 +244,41 @@ The design is the one tokio and Go use, written for stackless Zig tasks:
 * `deinit` drops tasks that are still pending without running their `deinit`
   (their frames are freed). It stops the workers first, then the driver and
   the blocking pool.
+
+## Memory
+
+The documented task-facing methods, including `Context.runtime()`, are unchanged.
+Low-level `rt.Header` fields and layout have changed: use `header.runtime()`
+instead of `header.rt` on a runtime-owned header. Reference counts are packed
+into `state`, and the vtable pointer is represented by a relative offset. Do not
+construct headers or depend on their binary layout. In threaded mode, the
+runtime starts one worker at initialization and other workers on demand,
+continuing with the available workers if a later thread cannot be started.
+
+On Linux, `zig build` also installs `bench-mem`, made from
+[`bench/mem.zig`](../bench/mem.zig), which measures resident memory. The idle rows measure fresh idle after
+`init` with no workload or warm-up; worker counts are configured maxima, not
+the number of threads actually started. They do not measure a fully warmed
+worker pool. x86_64 Linux, 4 CPUs:
+
+| | RSS |
+| --- | --- |
+| idle runtime, `current_thread` | 135 KB |
+| fresh idle runtime, 4 workers configured | 0.42 MB |
+| fresh idle runtime, 16 workers configured | 0.48 MB |
+| parked task: nothing, semaphore or `Channel(u32).recv` | 64 B |
+| parked task: `Timer` | 80 B |
+
+On Linux without libc, each thread that has started touches 264 KB, because
+`std` gives every thread a 256 KB signal stack. The application (not a library)
+can turn that off in its root file, and a thread then takes 8 KB:
+
+```zig
+pub const std_options: std.Options = .{ .signal_stack_size = null };
+```
+
+The price is that a stack overflow then ends in a plain segmentation fault
+without a stack trace. A fresh idle runtime with 4 workers configured drops to 0.16 MB.
 
 ## Benchmarks
 
