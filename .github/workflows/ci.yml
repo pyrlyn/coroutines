@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "2026.11.14"
+          version: "2026.12.11"
       - run: zig version
       - run: zig build test --summary all
       - name: Cancel whole run on failure
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
         with:
-          version: "2026.11.14"
+          version: "2026.12.11"
       - run: zig version
       - name: Evented runtime tests (Debug; optimized builds hit an upstream fiber bug)
         run: zig test src/root.zig --test-filter evented 2>&1 | tee evented.log; test "${PIPESTATUS[0]}" -eq 0
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "2026.11.14"
+          version: "2026.12.11"
       - run: zig version
       - run: zig build test --summary all
       - name: Cancel whole run on failure
@@ -108,7 +108,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: "2026.11.14"
+          version: "2026.12.11"
       - run: zig version
       - name: Evented runtime tests (Debug; optimized builds hit an upstream fiber bug)
         run: zig test src/root.zig --test-filter evented 2>&1 | tee evented.log; test "${PIPESTATUS[0]}" -eq 0
