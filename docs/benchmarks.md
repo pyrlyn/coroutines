@@ -8,6 +8,23 @@ tags:
 # Benchmarks
 
 
+Process-level numbers (wall time, peak RSS, throughput at small and large sizes) are
+measured with [pyrlyn/zbmk](https://github.com/pyrlyn/zbmk), which is an **external**
+benchmark runner, not a package dependency:
+
+```sh
+zig build
+zbmk validate bench/zbmk/suite.toml
+bench/zbmk/run.sh baseline            # writes bench/results/zbmk-baseline/
+```
+
+The suite is [`bench/zbmk/suite.toml`](../bench/zbmk/suite.toml). Recorded reports live
+under [`bench/results/zbmk-baseline/`](../bench/results/zbmk-baseline) (current `main`
+before the memory/speed work) and, after that work,
+[`bench/results/zbmk-optimized/`](../bench/results/zbmk-optimized). Each directory has
+`report.json` / `report.html` (zbmk) and `summary.md` (wall, RSS, plus the binary's own
+ns/op and allocator counts).
+
 `zig build bench` (ReleaseFast; `-Dbench-optimize=Debug` for a Debug binary) or `bench/run.sh` (suites: `switch`, `spawn`, `procs`, `sweep`, `evented`; select with `SUITES=...`) to write one file per suite into
 [`bench/results/`](../bench/results) with machine, OS, CPU, Zig version and date.
 Every variant runs in a fresh process (median of 5), so RSS, page faults and context

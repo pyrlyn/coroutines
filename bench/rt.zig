@@ -1,7 +1,11 @@
 //! Benchmarks of `spindle.rt` with the same workloads as the tokio and Go
 //! programs in the comparison (see bench/results/rt-vs-tokio-go-*.md).
 //! Output: "<name> <ns_per_op> <allocs_per_op> <bytes_per_op>" per line.
-//! Usage: bench-rt [workers]   (workers for the multi-thread runs; 0 = CPUs)
+//! Usage: bench-rt [ct|mt] [workload] [workers] [n]
+//!   workload: all (default), switch, joinone, spawn, pingpong, seqjoin, seqping, fanin, skew
+//!   workers: for the multi-thread runs; 0 = CPUs
+//!   n: workload size (0 / omitted = the `pub const` defaults)
+//!   ct|mt: run only that scheduler; omit both to run current-thread then multi-thread.
 const std = @import("std");
 const coro = @import("spindle");
 const rt = coro.rt;
@@ -52,6 +56,12 @@ pub const SKEW_HEAVY = 100_000;
 var g_io: Io = undefined;
 var g_count: *Counting = undefined;
 var g_phases = false;
+/// 0 = use the `pub const` defaults. Set from the command line for zbmk size sweeps.
+var g_ops: usize = 0;
+
+fn workloadN(default: usize) usize {
+    return if (g_ops != 0) g_ops else default;
+}
 
 fn now() i96 {
     return Io.Timestamp.now(g_io, .awake).toNanoseconds();
@@ -112,7 +122,8 @@ const SwitchRoot = struct {
         if (!s.started) {
             s.started = true;
             s.m.start();
-            for (&s.h) |*h| h.* = cx.runtime().spawn(Yielder, .{ .left = SWITCHES / 2 }) catch @panic("oom");
+            const n = workloadN(SWITCHES);
+            for (&s.h) |*h| h.* = cx.runtime().spawn(Yielder, .{ .left = n / 2 }) catch @panic("oom");
         }
         for (&s.h) |*slot| if (slot.*) |*h| switch (h.poll(cx)) {
             .pending => return .pending,
@@ -132,7 +143,7 @@ const JoinOne = struct {
     h: ?rt.JoinHandle(Tiny) = null,
     pub fn poll(s: *JoinOne, cx: *Context) Poll(u64) {
         if (s.i == 0 and s.h == null) s.m.start();
-        while (s.i < JOIN_ONE_N) {
+        while (s.i < workloadN(JOIN_ONE_N)) {
             if (s.h == null) s.h = cx.runtime().spawn(Tiny, .{ .i = s.i }) catch @panic("oom");
             switch (s.h.?.poll(cx)) {
                 .pending => return .pending,
@@ -161,8 +172,9 @@ const SpawnMany = struct {
         if (!s.started) {
             s.started = true;
             s.m.start();
-            s.hs.ensureTotalCapacity(g_count.allocator(), SPAWN_N) catch @panic("oom");
-            for (0..SPAWN_N) |i| s.hs.appendAssumeCapacity(cx.runtime().spawn(Tiny, .{ .i = i }) catch @panic("oom"));
+            const n = workloadN(SPAWN_N);
+            s.hs.ensureTotalCapacity(g_count.allocator(), n) catch @panic("oom");
+            for (0..n) |i| s.hs.appendAssumeCapacity(cx.runtime().spawn(Tiny, .{ .i = i }) catch @panic("oom"));
             s.t_spawned = now();
         }
         while (s.joined < s.hs.items.len) {
@@ -175,7 +187,7 @@ const SpawnMany = struct {
             }
         }
         s.m.stop();
-        if (g_phases) std.debug.print("  spawn phase {d} ns/op\n", .{@divTrunc(s.t_spawned - s.m.t0, SPAWN_N)});
+        if (g_phases) std.debug.print("  spawn phase {d} ns/op\n", .{@divTrunc(s.t_spawned - s.m.t0, workloadN(SPAWN_N))});
         s.hs.deinit(g_count.allocator());
         return .{ .ready = s.sum };
     }
@@ -223,9 +235,9 @@ const PingRoot = struct {
     pub fn poll(p: *PingRoot, cx: *Context) Poll(u32) {
         if (p.h == null) {
             p.m.start();
-            p.h = cx.runtime().spawn(Pong, .{ .a = &p.a, .b = &p.b, .left = PINGPONG }) catch @panic("oom");
+            p.h = cx.runtime().spawn(Pong, .{ .a = &p.a, .b = &p.b, .left = @intCast(workloadN(PINGPONG)) }) catch @panic("oom");
         }
-        while (p.i < PINGPONG) {
+        while (p.i < workloadN(PINGPONG)) {
             if (!p.sent) {
                 switch (p.a.send(cx, &p.sw, p.v)) {
                     .pending => return .pending,
@@ -274,9 +286,9 @@ const FanRoot = struct {
         if (!f.spawned) {
             f.spawned = true;
             f.m.start();
-            for (0..FANIN_N) |i| cx.runtime().spawnDetached(Sender, .{ .c = f.c, .v = i }) catch @panic("oom");
+            for (0..workloadN(FANIN_N)) |i| cx.runtime().spawnDetached(Sender, .{ .c = f.c, .v = i }) catch @panic("oom");
         }
-        while (f.got < FANIN_N) {
+        while (f.got < workloadN(FANIN_N)) {
             switch (f.c.recv(cx, &f.w)) {
                 .pending => return .pending,
                 .ready => |v| {
@@ -306,7 +318,7 @@ const SeqJoinOne = rt.Seq(struct {
     }
     fn spawn(c: *C, cx: *Context) rt.Flow {
         if (c.i == 0) c.m.start();
-        if (c.i == JOIN_ONE_N) return .done;
+        if (c.i == workloadN(JOIN_ONE_N)) return .done;
         c.h = cx.runtime().spawn(Tiny, .{ .i = c.i }) catch @panic("oom");
         return .next;
     }
@@ -363,11 +375,11 @@ const SeqPingRoot = rt.Seq(struct {
     }
     fn start(c: *C, cx: *Context) rt.Flow {
         c.m.start();
-        c.h = cx.runtime().spawn(SeqPong, .init(.{ .a = &c.a, .b = &c.b, .left = PINGPONG })) catch @panic("oom");
+        c.h = cx.runtime().spawn(SeqPong, .init(.{ .a = &c.a, .b = &c.b, .left = @intCast(workloadN(PINGPONG)) })) catch @panic("oom");
         return .next;
     }
     fn send(c: *C, cx: *Context) rt.Flow {
-        if (c.i == PINGPONG) return .{ .jump = 3 };
+        if (c.i == workloadN(PINGPONG)) return .{ .jump = 3 };
         return switch (c.a.send(cx, &c.sw, c.v.?)) {
             .pending => .pending,
             .ready => .next,
@@ -438,36 +450,36 @@ fn runAll(gpa: std.mem.Allocator, opts: rt.Options, suffix: []const u8, which: [
     if (all or std.mem.indexOf(u8, which, "switch") != null) {
         var m: Meter = .{};
         try r.blockOn(SwitchRoot, .{ .m = &m });
-        m.emit(try std.fmt.bufPrint(&name_buf, "switch_rt_{s}_yield", .{suffix}), SWITCHES);
+        m.emit(try std.fmt.bufPrint(&name_buf, "switch_rt_{s}_yield", .{suffix}), workloadN(SWITCHES));
     }
     if (all or std.mem.indexOf(u8, which, "joinone") != null) {
         var m: Meter = .{};
         std.mem.doNotOptimizeAway(try r.blockOn(JoinOne, .{ .m = &m }));
-        m.emit(try std.fmt.bufPrint(&name_buf, "spawnjoin1_rt_{s}", .{suffix}), JOIN_ONE_N);
+        m.emit(try std.fmt.bufPrint(&name_buf, "spawnjoin1_rt_{s}", .{suffix}), workloadN(JOIN_ONE_N));
     }
     if (all or std.mem.indexOf(u8, which, "spawn") != null) {
         var m: Meter = .{};
         std.mem.doNotOptimizeAway(try r.blockOn(SpawnMany, .{ .m = &m }));
-        m.emit(try std.fmt.bufPrint(&name_buf, "spawn_rt_{s}", .{suffix}), SPAWN_N);
+        m.emit(try std.fmt.bufPrint(&name_buf, "spawn_rt_{s}", .{suffix}), workloadN(SPAWN_N));
     }
     if (all or std.mem.indexOf(u8, which, "pingpong") != null) {
         var m: Meter = .{};
         var ba: [1]u32 = undefined;
         var bb: [1]u32 = undefined;
         std.mem.doNotOptimizeAway(try r.blockOn(PingRoot, .{ .m = &m, .a = .init(&ba), .b = .init(&bb) }));
-        m.emit(try std.fmt.bufPrint(&name_buf, "pingpong_rt_{s}", .{suffix}), PINGPONG);
+        m.emit(try std.fmt.bufPrint(&name_buf, "pingpong_rt_{s}", .{suffix}), workloadN(PINGPONG));
     }
     if (all or std.mem.indexOf(u8, which, "seqjoin") != null) {
         var m: Meter = .{};
         std.mem.doNotOptimizeAway(try r.blockOn(SeqJoinOne, .init(.{ .m = &m })));
-        m.emit(try std.fmt.bufPrint(&name_buf, "spawnjoin1seq_rt_{s}", .{suffix}), JOIN_ONE_N);
+        m.emit(try std.fmt.bufPrint(&name_buf, "spawnjoin1seq_rt_{s}", .{suffix}), workloadN(JOIN_ONE_N));
     }
     if (all or std.mem.indexOf(u8, which, "seqping") != null) {
         var m: Meter = .{};
         var ba: [1]u32 = undefined;
         var bb: [1]u32 = undefined;
         std.mem.doNotOptimizeAway(try r.blockOn(SeqPingRoot, .init(.{ .m = &m, .a = .init(&ba), .b = .init(&bb) })));
-        m.emit(try std.fmt.bufPrint(&name_buf, "pingpongseq_rt_{s}", .{suffix}), PINGPONG);
+        m.emit(try std.fmt.bufPrint(&name_buf, "pingpongseq_rt_{s}", .{suffix}), workloadN(PINGPONG));
     }
     if (all or std.mem.indexOf(u8, which, "fanin") != null) {
         var m: Meter = .{};
@@ -475,16 +487,16 @@ fn runAll(gpa: std.mem.Allocator, opts: rt.Options, suffix: []const u8, which: [
         defer gpa.free(buf);
         var c: rt.Channel(u64) = .init(buf);
         std.mem.doNotOptimizeAway(try r.blockOn(FanRoot, .{ .m = &m, .c = &c }));
-        m.emit(try std.fmt.bufPrint(&name_buf, "fanin_rt_{s}", .{suffix}), FANIN_N);
+        m.emit(try std.fmt.bufPrint(&name_buf, "fanin_rt_{s}", .{suffix}), workloadN(FANIN_N));
         // Let woken senders finish before `c` goes away.
         try r.blockOn(Drain, .{});
     }
     if (all or std.mem.indexOf(u8, which, "skew") != null) {
         var m: Meter = .{};
-        const hs = try gpa.alloc(rt.JoinHandle(Work), SKEW_N);
+        const hs = try gpa.alloc(rt.JoinHandle(Work), workloadN(SKEW_N));
         defer gpa.free(hs);
         std.mem.doNotOptimizeAway(try r.blockOn(SkewRoot, .{ .m = &m, .hs = hs }));
-        m.emit(try std.fmt.bufPrint(&name_buf, "skew_rt_{s}", .{suffix}), SKEW_N);
+        m.emit(try std.fmt.bufPrint(&name_buf, "skew_rt_{s}", .{suffix}), workloadN(SKEW_N));
     }
 }
 
@@ -506,9 +518,28 @@ pub fn main(init: std.process.Init) !void {
     g_count = &counting;
     const gpa = counting.allocator();
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    const which: []const u8 = if (args.len > 1) args[1] else "all";
-    const workers: usize = if (args.len > 2) try std.fmt.parseInt(usize, args[2], 10) else 0;
-    g_phases = args.len > 3;
-    try runAll(gpa, .{ .current_thread = true }, "ct", which);
-    try runAll(gpa, .{ .workers = workers }, "mt", which);
+    // bench-rt [ct|mt] <which> [workers] [n]
+    // Default (no ct/mt): both schedulers, as in the tokio/Go comparison.
+    // n overrides the workload size (0 or omitted = the `pub const` defaults).
+    var which: []const u8 = "all";
+    var workers: usize = 0;
+    var run_ct = true;
+    var run_mt = true;
+    var i: usize = 1;
+    if (args.len > 1 and (std.mem.eql(u8, args[1], "ct") or std.mem.eql(u8, args[1], "mt"))) {
+        run_ct = std.mem.eql(u8, args[1], "ct");
+        run_mt = !run_ct;
+        i = 2;
+    }
+    if (args.len > i) which = args[i];
+    if (args.len > i + 1) workers = try std.fmt.parseInt(usize, args[i + 1], 10);
+    if (args.len > i + 2) {
+        if (std.fmt.parseInt(usize, args[i + 2], 10)) |n| {
+            g_ops = n;
+        } else |_| {
+            g_phases = true;
+        }
+    }
+    if (run_ct) try runAll(gpa, .{ .current_thread = true }, "ct", which);
+    if (run_mt) try runAll(gpa, .{ .workers = workers }, "mt", which);
 }
