@@ -10,7 +10,7 @@ tags:
 ## Toolchain
 
 - Zig 0.17.1, pinned in [`mise.toml`](../mise.toml) (`mise install` provides it; the file
-  requires mise 2026.11.14 or newer).
+  requires mise 2026.12.11 or newer).
 - No other dependencies. [`build.zig.zon`](../build.zig.zon) declares none.
 
 > [!note]
@@ -77,4 +77,24 @@ commit. A failed job cancels the rest of the run.
 2. After both pass: the same as `test (windows-latest)`, `test (macos-latest)` and
    `evented (macos-latest)`.
 
-There is no lint or formatting step in the repository.
+### Workflow configuration (CUE)
+
+CUE is the source of truth for the workflows. Edit the files under
+[.github/ci](../.github/ci), not the generated files in
+[.github/workflows](../.github/workflows). The common CUE definitions share pinned
+tool/action versions. The runtime tests and SonarCloud still run on their
+existing GitHub-hosted runners.
+
+Install [CUE v0.18.1](https://github.com/cue-lang/cue/releases/tag/v0.18.1)
+and make `cue` available on PATH, then run:
+
+```sh
+python3 .github/ci/render.py
+python3 .github/ci/render.py --check
+actionlint .github/workflows/*.yml
+```
+
+Commit the CUE changes and generated YAML together. The CI configuration
+workflow runs the read-only drift check for changes to the source or
+generated workflows; missing, edited, or unmanaged YAML fails the check.
+There is no CUE dependency for building the Zig library.
