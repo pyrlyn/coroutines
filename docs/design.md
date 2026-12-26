@@ -37,6 +37,11 @@ See [README](../README.md) for a short overview and [[API|API.md]] for the publi
   every step runs on such a stack. `currentWorker()` gives a step its worker's index.
 * `Cursor` — that queue on its own: hands out `[0, total)` in chunks to any number of
   threads, for parallel loops over indices that are not coroutines.
+* `Pool.runRange` claims non-overlapping fixed-grain index ranges using a saturating
+  monotonic CAS cursor. The existing release/acquire job publication and completion
+  barrier are unchanged. It runs small ranges inline without a dispatch and does
+  not allocate an indexed state-machine task array. Owner-only entry and reentry
+  checks run before publication. Cancellation is observed between callbacks.
 * Cancellation: an optional `*const std.atomic.Value(bool)`, checked between rounds;
   the run returns `error.Canceled` after all workers have stopped.
 * Limitation: a task that never yields blocks its worker; there is no preemption.
