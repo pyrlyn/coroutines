@@ -205,6 +205,22 @@ pub const RunOptions = struct {
     cancel: ?*const std.atomic.Value(bool) = null,
 };
 
+/// Errors for the checked bulk entry point; invalid calls never publish work.
+pub const PoolError = Error || error{ WrongThread, Reentrant };
+
+/// Options for one-shot ranges (not state-machine tasks). Grain is clamped
+/// to at least one; the final range can be shorter. The threshold is an
+/// item-count policy, not a measured cost: choose it for the workload.
+pub const RangeOptions = struct {
+    grain: usize = 256,
+    min_parallel_items: usize = 1024,
+    cancel: ?*const std.atomic.Value(bool) = null,
+};
+
+fn rangeCanceled(cancel: ?*const std.atomic.Value(bool)) bool {
+    return if (cancel) |c| c.load(.acquire) else false;
+}
+
 /// Long-lived worker threads for repeated `runParallel`-style runs.
 ///
 /// `runParallel` spawns and joins its threads on every call; for many small
@@ -213,8 +229,10 @@ pub const RunOptions = struct {
 /// `caller_works = true`: the caller is worker 0.
 ///
 /// Rules: a `Pool` must not move after `init` (threads hold a pointer to it);
-/// one `run` at a time; a step must not call `run` on the same pool (it would
-/// wait for itself), use `runParallel` for nested parallelism.
+/// only the initializing thread may run work or deinitialize the pool.
+/// Reentry from a callback on the same pool is invalid. Legacy `run` /
+/// `deinit` fail fast on violations; `runRange` returns a checked error.
+/// Use an independent pool or `runParallel` for nested parallelism.
 ///
 /// ```zig
 /// var pool: Pool = undefined;
@@ -224,6 +242,8 @@ pub const RunOptions = struct {
 /// ```
 pub const Pool = struct {
     io: std.Io,
+    owner: std.Thread.Id,
+    running: bool = false,
     handles: [max_threads]std.Thread = undefined,
     spawned: usize = 0,
     /// Bumped once per `run` (and by `deinit`); workers sleep on it.
@@ -240,7 +260,7 @@ pub const Pool = struct {
     /// Spawns `threads - 1` workers. Fewer if a spawn fails; the pool still works.
     /// `io` is used only to sleep and wake on futexes.
     pub fn init(p: *Pool, io: std.Io, opts: PoolOptions) void {
-        p.* = .{ .io = io };
+        p.* = .{ .io = io, .owner = std.Thread.getCurrentId() };
         const want = if (opts.threads == 0) (std.Thread.getCpuCount() catch 1) else opts.threads;
         const n = @max(1, @min(want, max_threads));
         while (p.spawned + 1 < n) : (p.spawned += 1) {
@@ -250,6 +270,7 @@ pub const Pool = struct {
 
     /// Wakes and joins every worker.
     pub fn deinit(p: *Pool) void {
+        p.beginRun() catch @panic("Pool.deinit: wrong owner or nested run");
         p.stop = true;
         _ = p.gen.fetchAdd(1, .release);
         p.io.futexWake(u32, &p.gen.raw, std.math.maxInt(u32));
@@ -265,6 +286,8 @@ pub const Pool = struct {
     /// Runs every task to completion on the pool, like `runParallel`.
     /// Returns when all workers are back asleep, or `error.Canceled`.
     pub fn run(p: *Pool, comptime T: type, tasks: []T, opts: RunOptions) Error!void {
+        p.beginRun() catch @panic("Pool.run: wrong owner or nested run");
+        defer p.running = false;
         checkTask(T);
         var shared: Shared(T) = .{ .tasks = tasks, .cursor = .init(tasks.len, opts.chunk), .cancel = opts.cancel, .workers = p.spawned + 1 };
         const Thunk = struct {
@@ -273,12 +296,64 @@ pub const Pool = struct {
                 s.worker(index);
             }
         };
-        p.job_ctx = &shared;
-        p.job_fn = Thunk.work;
+        p.dispatch(&shared, Thunk.work);
+        if (shared.canceled.load(.acquire)) return error.Canceled;
+    }
+
+    fn beginRun(p: *Pool) PoolError!void {
+        // Only the owner may access the non-atomic running flag.
+        if (std.Thread.getCurrentId() != p.owner) return error.WrongThread;
+        if (p.running) return error.Reentrant;
+        p.running = true;
+    }
+
+    /// Run each index of [0,total) exactly once as a fixed-grain range on
+    /// the caller (worker 0) or the persistent workers. The callback may
+    /// mutate disjoint items; shared state requires caller synchronization.
+    /// Context and all callback borrows must remain valid until return.
+    /// No callback survives return. Cancellation is cooperative between
+    /// ranges; already claimed ranges may finish, and canceled work may
+    /// be partial. The serial fast path keeps identical range boundaries.
+    pub fn runRange(
+        p: *Pool,
+        comptime Context: type,
+        ctx: Context,
+        total: usize,
+        comptime work: fn (Context, Range, usize) void,
+        opts: RangeOptions,
+    ) PoolError!void {
+        try p.beginRun();
+        defer p.running = false;
+        if (rangeCanceled(opts.cancel)) return error.Canceled;
+        const grain = @max(1, opts.grain);
+        if (total == 0) return;
+        if (p.spawned == 0 or total <= grain or total < opts.min_parallel_items) {
+            const outer = current_worker;
+            current_worker = 0;
+            defer current_worker = outer;
+            var start: usize = 0;
+            while (start < total) {
+                if (rangeCanceled(opts.cancel)) return error.Canceled;
+                const end = start + @min(grain, total - start);
+                work(ctx, .{ .start = start, .end = end }, 0);
+                start = end;
+            }
+            if (rangeCanceled(opts.cancel)) return error.Canceled;
+            return;
+        }
+        const Bulk = BulkShared(Context, work);
+        var shared: Bulk = .{ .ctx = ctx, .total = total, .grain = grain, .cancel = opts.cancel };
+        p.dispatch(&shared, Bulk.worker);
+        if (rangeCanceled(opts.cancel) or shared.canceled.load(.acquire)) return error.Canceled;
+    }
+
+    fn dispatch(p: *Pool, ctx: *anyopaque, work: *const fn (*anyopaque, usize) void) void {
+        p.job_ctx = ctx;
+        p.job_fn = work;
         p.pending.store(@intCast(p.spawned), .monotonic);
         _ = p.gen.fetchAdd(1, .release);
         if (p.spawned > 0) p.io.futexWake(u32, &p.gen.raw, std.math.maxInt(u32));
-        shared.worker(0);
+        work(ctx, 0);
         var spins: usize = 0;
         while (true) {
             const left = p.pending.load(.acquire);
@@ -290,7 +365,6 @@ pub const Pool = struct {
             }
             p.io.futexWaitUncancelable(u32, &p.pending.raw, left);
         }
-        if (shared.canceled.load(.acquire)) return error.Canceled;
     }
 
     fn loop(p: *Pool, index: usize) void {
@@ -315,6 +389,45 @@ pub const Pool = struct {
         }
     }
 };
+
+fn BulkShared(comptime Context: type, comptime work: fn (Context, Range, usize) void) type {
+    return struct {
+        ctx: Context,
+        total: usize,
+        grain: usize,
+        cancel: ?*const std.atomic.Value(bool),
+        next: std.atomic.Value(usize) = .init(0),
+        canceled: std.atomic.Value(bool) = .init(false),
+
+        // CAS saturation at total prevents wrap even for maxInt(usize).
+        // Job publication and completion still use Pool's release/acquire
+        // protocol; the cursor only allocates disjoint ranges.
+        fn claim(s: *@This()) ?Range {
+            var start = s.next.load(.monotonic);
+            while (start < s.total) {
+                const end = start + @min(s.grain, s.total - start);
+                start = s.next.cmpxchgWeak(start, end, .monotonic, .monotonic) orelse
+                    return .{ .start = start, .end = end };
+            }
+            return null;
+        }
+
+        fn worker(raw: *anyopaque, index: usize) void {
+            const s: *@This() = @ptrCast(@alignCast(raw));
+            const outer = current_worker;
+            current_worker = index;
+            defer current_worker = outer;
+            while (true) {
+                if (rangeCanceled(s.cancel)) {
+                    s.canceled.store(true, .release);
+                    return;
+                }
+                const range = s.claim() orelse return;
+                work(s.ctx, range, index);
+            }
+        }
+    };
+}
 
 fn Shared(comptime T: type) type {
     return struct {
@@ -621,4 +734,91 @@ test "Cursor.claimTapered hands out every index once, shrinking to 1" {
     }
     try testing.expectEqual(@as(usize, 1), last);
     for (seen) |b| try testing.expect(b);
+}
+
+const BulkTest = struct {
+    hits: []std.atomic.Value(u32),
+    grain: usize,
+    valid: std.atomic.Value(bool) = .init(true),
+    fn work(t: *BulkTest, range: Range, worker: usize) void {
+        if (range.start >= range.end or range.end > t.hits.len or
+            range.start % t.grain != 0 or range.end - range.start > t.grain or
+            currentWorker() != worker) t.valid.store(false, .monotonic);
+        for (t.hits[range.start..range.end]) |*hit| _ = hit.fetchAdd(1, .monotonic);
+    }
+};
+test "Pool.runRange exactly once with serial and parallel paths" {
+    var pool: Pool = undefined;
+    pool.init(testing.io, .{ .threads = 4 });
+    defer pool.deinit();
+    var hits: [1031]std.atomic.Value(u32) = @splat(.init(0));
+    var data: BulkTest = .{ .hits = &hits, .grain = 31 };
+    const before = pool.gen.load(.monotonic);
+    try pool.runRange(*BulkTest, &data, hits.len, BulkTest.work, .{ .grain = 31, .min_parallel_items = hits.len + 1 });
+    try testing.expectEqual(before, pool.gen.load(.monotonic));
+    for (&hits) |*hit| try testing.expectEqual(@as(u32, 1), hit.swap(0, .monotonic));
+    try pool.runRange(*BulkTest, &data, hits.len, BulkTest.work, .{ .grain = 31, .min_parallel_items = 0 });
+    try testing.expectEqual(before + @as(u32, @intFromBool(pool.workers() > 1)), pool.gen.load(.monotonic));
+    for (&hits) |*hit| try testing.expectEqual(@as(u32, 1), hit.load(.monotonic));
+    try testing.expect(data.valid.load(.monotonic));
+    try testing.expectEqual(@as(?usize, null), currentWorker());
+}
+
+test "Pool.runRange boundary and cancellation" {
+    const Ctx = struct {
+        count: std.atomic.Value(usize) = .init(0),
+        cancel: std.atomic.Value(bool) = .init(false),
+        fn countRange(c: *@This(), _: Range, _: usize) void {
+            _ = c.count.fetchAdd(1, .monotonic);
+        }
+        fn cancelRange(c: *@This(), range: Range, worker: usize) void {
+            countRange(c, range, worker);
+            c.cancel.store(true, .release);
+        }
+    };
+    var pool: Pool = undefined;
+    pool.init(testing.io, .{ .threads = 4 });
+    defer pool.deinit();
+    var c: Ctx = .{};
+    try pool.runRange(*Ctx, &c, 0, Ctx.countRange, .{});
+    try testing.expectEqual(@as(usize, 0), c.count.load(.monotonic));
+    try pool.runRange(*Ctx, &c, 3, Ctx.countRange, .{ .grain = 0 });
+    try testing.expectEqual(@as(usize, 3), c.count.swap(0, .monotonic));
+    try pool.runRange(*Ctx, &c, std.math.maxInt(usize), Ctx.countRange, .{ .grain = std.math.maxInt(usize) - 1, .min_parallel_items = 0 });
+    try testing.expectEqual(@as(usize, 2), c.count.swap(0, .monotonic));
+    try testing.expectError(error.Canceled, pool.runRange(*Ctx, &c, 100, Ctx.cancelRange, .{ .grain = 10, .cancel = &c.cancel }));
+    try testing.expectEqual(@as(usize, 1), c.count.swap(0, .monotonic));
+    try testing.expectError(error.Canceled, pool.runRange(*Ctx, &c, 100, Ctx.countRange, .{ .cancel = &c.cancel }));
+    try testing.expectEqual(@as(usize, 0), c.count.load(.monotonic));
+    c.cancel.store(false, .release);
+    try pool.runRange(*Ctx, &c, 1, Ctx.countRange, .{});
+    try testing.expectEqual(@as(usize, 1), c.count.load(.monotonic));
+}
+test "Pool.runRange rejects foreign and nested calls without publication" {
+    const Check = struct {
+        pool: *Pool,
+        result: ?PoolError = null,
+        fn noop(_: void, _: Range, _: usize) void {}
+        fn attempt(c: *@This()) void {
+            c.pool.runRange(void, {}, 1, noop, .{}) catch |e| {
+                c.result = e;
+                return;
+            };
+        }
+        fn nested(c: *@This(), _: Range, _: usize) void {
+            c.attempt();
+        }
+    };
+    var pool: Pool = undefined;
+    pool.init(testing.io, .{ .threads = 2 });
+    defer pool.deinit();
+    var check: Check = .{ .pool = &pool };
+    const before = pool.gen.load(.monotonic);
+    const thread = try std.Thread.spawn(.{}, Check.attempt, .{&check});
+    thread.join();
+    try testing.expectEqual(@as(?PoolError, error.WrongThread), check.result);
+    check.result = null;
+    try pool.runRange(*Check, &check, 1, Check.nested, .{});
+    try testing.expectEqual(@as(?PoolError, error.Reentrant), check.result);
+    try testing.expectEqual(before, pool.gen.load(.monotonic));
 }
