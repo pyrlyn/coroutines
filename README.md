@@ -60,6 +60,35 @@ Requires Zig 0.17.1. No dependencies besides the standard library.
 
 Full reference: [docs/API.md](docs/API.md).
 
+### One-shot bulk ranges
+
+For work that does not need a yielding coroutine, use the persistent pool's
+checked `runRange`:
+
+```zig
+const sm = coro.state_machine;
+const Fill = struct {
+    fn work(items: []usize, range: sm.Range, _: usize) void {
+        for (range.start..range.end) |i| items[i] = i;
+    }
+};
+try pool.runRange([]usize, items, items.len, Fill.work, .{
+    .grain = 256,
+    .min_parallel_items = 1024,
+});
+```
+
+The threshold is a workload-specific item-count policy rather than a promise
+of speedup. Below it, or when a single range covers the input, callbacks run
+inline on worker 0 without waking helper threads. Otherwise fixed-grain
+ranges are claimed exactly once and all workers finish before return.
+Callbacks may access disjoint items; synchronization of shared state is the
+caller’s responsibility. Cancellation is checked between ranges and can
+leave a partial result. A pool must remain at its initialized address and
+be used by its initializing thread; the checked bulk entry point rejects
+foreign-thread and reentrant calls. Legacy `run` and `deinit` fail fast
+on those invalid calls.
+
 ## Tests
 
 `zig build test` — 9 unit tests:

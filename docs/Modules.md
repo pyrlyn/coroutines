@@ -25,12 +25,16 @@ File: [`src/state_machine.zig`](../src/state_machine.zig). Depends on `std.Threa
   use.
 - `Pool` with `PoolOptions` and `RunOptions`: `init(io, opts)`, `run(T, tasks, opts)`,
   `workers()`, `deinit()`. Threads are spawned once and sleep on a futex between runs. A
-  pool must not move after `init`, runs one `run` at a time, and a step must not call `run`
-  on its own pool.
+  pool must not move after `init`; only its initializing thread can invoke work or
+  deinitialize it. Legacy `run` and `deinit` fail fast for foreign or reentrant calls.
+- `Pool.runRange(Context, ctx, total, work, RangeOptions)`: synchronous one-shot fixed
+  ranges, without a state-machine task array; callback signature `fn(Context, Range, usize) void`.
+  The `grain` controls claims; below `min_parallel_items` (or on one range/worker) the
+  caller executes inline. Returns `PoolError` for cancellation, wrong owner or reentry.
+  No callback is active when it returns; cancellation can leave partial results.
 - `max_threads` (64) and `worker_stack_size` (1 MiB).
 
-Reference: the `state_machine` section of [[API]]. `Pool` and `claimTapered` are documented in the source
-only.
+Reference: the `state_machine` section of [[API]]. See the source for full `Pool` and `claimTapered` contracts.
 
 ## `io`
 
