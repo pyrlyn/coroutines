@@ -10,7 +10,6 @@ import json
 import math
 import os
 from pathlib import Path
-import random
 import statistics
 import subprocess
 import sys
@@ -48,6 +47,15 @@ CASES = (
     ('mem-parked-sem-large', 'bench-mem', ('sem', '10000')),
     ('sm-repeat', 'bench', ('sm-repeat', 't=1000')),
 )
+# Freeze the exact original pair ordering (first variant per round) so
+# reproductions do not depend on the Python PRNG implementation.
+# B = base first; R = candidate first.
+FIRST_VARIANTS = (
+    "RRB", "BBR", "RRB", "RBB", "BRB", "RRR", "RBR", "RRR", "RRB",
+    "RRR", "RRR", "BRR", "BBR", "RBR", "RBB", "BBB", "RRB", "RBR",
+    "BBR", "BRR", "BRB", "RRB", "RBB", "BRB", "RRR", "RBR", "RBR",
+)
+PAIR_ORDER = {"B": ("base", "repo"), "R": ("repo", "base")}
 ROOTS = {"base": "base", "repo": "candidate"}
 BINARIES = ("bench", "bench-rt", "bench-mem")
 FIELDS = ("wall_ns", "rss_kib", "ns_op", "bytes_op")
@@ -161,13 +169,10 @@ def main(argv: list[str] | None = None) -> int:
         # existing files and symlinks. Keep the opened descriptor for all writes.
         with open("paired.json", "x", encoding="utf-8") as output:
             rows = []
-            rng = random.Random(20261226)
-            for case in CASES:
+            for case, first_variants in zip(CASES, FIRST_VARIANTS, strict=True):
                 case_rows = []
-                for ri in range(3):
-                    variants = ["base", "repo"]
-                    rng.shuffle(variants)
-                    for variant in variants:
+                for ri, first in enumerate(first_variants):
+                    for variant in PAIR_ORDER[first]:
                         row = run_case(case, variant, ri)
                         case_rows.append(row)
                         rows.append(row)

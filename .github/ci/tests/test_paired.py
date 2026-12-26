@@ -111,6 +111,10 @@ class PairTests(unittest.TestCase):
                         self.assertEqual(paired.main([]), 0)
                     rows = json.loads(Path("paired.json").read_text())
                     self.assertEqual(len(rows), 162)
+                    archived = json.loads((ROOT / "bench/results/bulk-range-20261226/paired.json").read_text())
+                    keys = ("case", "round", "variant")
+                    self.assertEqual([tuple(row[k] for k in keys) for row in rows],
+                                     [tuple(row[k] for k in keys) for row in archived])
                     self.assertEqual(paired.main([]), 2)
             finally:
                 os.chdir(previous)

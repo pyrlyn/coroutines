@@ -57,7 +57,9 @@ Final direct root: exact baseline 80 passed/13 failed of 93; candidate 83 passed
 Raw paired records: [paired.json](bulk-range-20261226/paired.json);
 [microprobe output](bulk-range-20261226/probe.log). The portable
 [paired runner](../zbmk/paired.py) uses a fixed snapshot of the 27 historical
-cases. Build the three ReleaseFast binaries from the exact revisions above
+cases and the exact original recorded pair order (originally shuffled with
+seed 20261226, now frozen explicitly so reproduction is independent of Python
+PRNG behavior). Build the three ReleaseFast binaries from the exact revisions above
 in separate worktrees named `base` and `candidate` under one trusted scratch
 directory. Run the paired experiment from that directory on Linux with CPUs
 2–6 available. It creates a new `paired.json` exclusively (existing files and
