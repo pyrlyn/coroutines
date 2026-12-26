@@ -56,12 +56,16 @@ Final direct root: exact baseline 80 passed/13 failed of 93; candidate 83 passed
 
 Raw paired records: [paired.json](bulk-range-20261226/paired.json);
 [microprobe output](bulk-range-20261226/probe.log). The portable
-[paired runner](bulk-range-20261226/paired.py) accepts separate worktrees
-with zig-out/bin/bench, bench-rt, and the suite's memory benchmark
-installed. Build those ReleaseFast artifacts from the exact revisions
-above, then run on Linux:
+[paired runner](../zbmk/paired.py) uses a fixed snapshot of the 27 historical
+cases. Build the three ReleaseFast binaries from the exact revisions above
+in separate worktrees named `base` and `candidate` under one trusted scratch
+directory. Run the paired experiment from that directory on Linux with CPUs
+2–6 available. It creates a new `paired.json` exclusively (existing files and
+symlinks are rejected):
 
-    python3 bench/results/bulk-range-20261226/paired.py --base "$BASE" --candidate "$CANDIDATE" --out paired.json
+    cd "$EXPERIMENT_DIR"
+    python3 candidate/bench/zbmk/paired.py
+    cd candidate
     zig build-exe -O ReleaseFast -lc --dep state_machine -Mroot=bench/results/bulk-range-20261226/probe.zig -Mstate_machine=src/state_machine.zig -femit-bin=/tmp/spindle-bulk-probe
     taskset -c 2-6 /tmp/spindle-bulk-probe
 
